@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { getStore } from '@netlify/blobs'
 import { productCategories } from '../data/products.js'
+import { shouldUseNetlifyBlobs } from './persistence.js'
 
 const dataDir = process.env.DATA_DIR || path.join(tmpdir(), 'pahaditokri-data')
 const catalogFile = path.join(dataDir, 'catalog.json')
-const useNetlifyBlobs = process.env.NETLIFY === 'true'
+const useNetlifyBlobs = shouldUseNetlifyBlobs()
 const blobStoreName = 'pahaditokri-catalog'
 const blobKey = 'product-overrides'
 let catalogWriteQueue = Promise.resolve()

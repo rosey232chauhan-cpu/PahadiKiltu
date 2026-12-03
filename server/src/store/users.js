@@ -3,10 +3,11 @@ import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { getStore } from '@netlify/blobs'
+import { shouldUseNetlifyBlobs } from './persistence.js'
 
 const dataDir = process.env.DATA_DIR || path.join(tmpdir(), 'pahaditokri-data')
 const usersFile = path.join(dataDir, 'users.json')
-const useNetlifyBlobs = process.env.NETLIFY === 'true'
+const useNetlifyBlobs = shouldUseNetlifyBlobs()
 
 function normalizeEmail(email) {
   return String(email).trim().toLowerCase()

@@ -181,7 +181,12 @@ function updateCatalogImages(categories, images = {}, photoStories = []) {
 }
 
 async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
-  const previousStock = new Map(allProducts.map((item) => [item.sku, item.availableQuantity]))
+  const previousStorefront = JSON.stringify({
+    categories: productCategories,
+    images: state.storefrontImages,
+    photoStories: state.photoStories,
+    content: state.siteContent,
+  })
   const [catalogResponse, contentResponse] = await Promise.all([
     fetch(`${API_BASE_URL}/api/products`),
     fetch(`${API_BASE_URL}/api/content`),
@@ -191,8 +196,13 @@ async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
   const contentResult = await contentResponse.json().catch(() => ({}))
   if (contentResponse.ok && contentResult.content) state.siteContent = contentResult.content
   if (Array.isArray(catalog.categories)) updateCatalogImages(catalog.categories, catalog.storefrontImages, catalog.photoStories)
-  const stockChanged = allProducts.some((item) => previousStock.get(item.sku) !== item.availableQuantity)
-  if (window.location.pathname !== '/admin' && (renderWhenUnchanged || stockChanged)) render()
+  const storefrontChanged = previousStorefront !== JSON.stringify({
+    categories: productCategories,
+    images: state.storefrontImages,
+    photoStories: state.photoStories,
+    content: state.siteContent,
+  })
+  if (window.location.pathname !== '/admin' && (renderWhenUnchanged || storefrontChanged)) render()
 }
 
 function productCard(item) {
