@@ -47,7 +47,7 @@ export const productCategories = [
   },
   {
     slug: 'dried-fruits',
-    name: 'Dried Fruits',
+    name: 'Dry Fruits and Nuts',
     description: 'Sun-dried Himalayan goodness with concentrated flavor and energy.',
     image:
       'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?auto=format&fit=crop&w=1200&q=80',
@@ -89,6 +89,30 @@ export const productCategories = [
           'https://images.unsplash.com/photo-1560780551-2c13d9be7a07?auto=format&fit=crop&w=1200&q=80',
       },
     ],
+  },
+  {
+    slug: 'traditional-pulses',
+    name: 'Traditional Pulses',
+    description: 'Traditional pulses sourced for wholesome everyday meals.',
+    image:
+      'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80',
+    items: [],
+  },
+  {
+    slug: 'traditional-oils',
+    name: 'Traditional Oils',
+    description: 'Traditional oils selected for everyday cooking.',
+    image:
+      'https://images.unsplash.com/photo-1603048719537-8d3f4f8397d5?auto=format&fit=crop&w=1200&q=80',
+    items: [],
+  },
+  {
+    slug: 'local-specialities',
+    name: 'Local Specialities',
+    description: 'Discover local specialities from the Himalayan region.',
+    image:
+      'https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=1200&q=80',
+    items: [],
   },
   {
     slug: 'grains',

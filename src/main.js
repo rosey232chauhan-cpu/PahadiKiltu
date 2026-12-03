@@ -12,12 +12,21 @@ const productCategories = [
     ],
   },
   {
-    slug: 'dried-fruits', name: 'Dried Fruits', description: 'Sun-dried Himalayan goodness with concentrated flavor and energy.', image: 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?auto=format&fit=crop&w=1200&q=80', items: [
+    slug: 'dried-fruits', name: 'Dry Fruits and Nuts', description: 'Sun-dried Himalayan goodness with concentrated flavor and energy.', image: 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?auto=format&fit=crop&w=1200&q=80', items: [
       ['Almond', '₹890/kg', 'Premium crunchy almonds packed with healthy fats and protein.', 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=1200&q=80'],
       ['Raisin', '₹360/kg', 'Naturally sweet raisins ideal for daily snacks and desserts.', 'https://images.unsplash.com/photo-1586444248888-fb23c3fa56d8?auto=format&fit=crop&w=1200&q=80'],
       ['Cashew', '₹980/kg', 'Creamy whole cashews selected from top grade harvest.', 'https://images.unsplash.com/photo-1509358271058-acd22cc93898?auto=format&fit=crop&w=1200&q=80'],
       ['Dried Apricot', '₹760/kg', 'Soft sun-dried apricots rich in minerals and natural sweetness.', 'https://images.unsplash.com/photo-1560780551-2c13d9be7a07?auto=format&fit=crop&w=1200&q=80'],
     ],
+  },
+  {
+    slug: 'traditional-pulses', name: 'Traditional Pulses', description: 'Traditional pulses sourced for wholesome everyday meals.', image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80', items: [],
+  },
+  {
+    slug: 'traditional-oils', name: 'Traditional Oils', description: 'Traditional oils selected for everyday cooking.', image: 'https://images.unsplash.com/photo-1603048719537-8d3f4f8397d5?auto=format&fit=crop&w=1200&q=80', items: [],
+  },
+  {
+    slug: 'local-specialities', name: 'Local Specialities', description: 'Discover local specialities from the Himalayan region.', image: 'https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=1200&q=80', items: [],
   },
   {
     slug: 'grains', name: 'Grains', description: 'Wholesome, naturally grown grains sourced from trusted mountain farms.', image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80', items: [
@@ -349,7 +358,10 @@ function categoryPage(slug) {
   const category = productCategories.find((entry) => entry.slug === slug)
   if (!category) return `<section class="page-card section-block"><h1>Category Not Found</h1><p>Please go back to our products page and choose a valid category.</p>${link('/products', 'Back to Products', 'btn primary')}</section>`
   const items = category.items.map((item) => ({ ...item, categorySlug: category.slug, categoryName: category.name }))
-  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">Category Details</p><h1>${category.name}</h1><p>${category.description}</p>${link('/products', 'Browse all products', 'text-link')}</section><section class="catalog-product-grid">${items.map(productCard).join('')}</section></div>`
+  const products = items.length
+    ? `<section class="catalog-product-grid">${items.map(productCard).join('')}</section>`
+    : '<p class="catalog-empty">No products in this category yet. Please check back soon.</p>'
+  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">Category Details</p><h1>${category.name}</h1><p>${category.description}</p>${link('/products', 'Browse all products', 'text-link')}</section>${products}</div>`
 }
 
 function cartPage() {
