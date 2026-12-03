@@ -2,7 +2,7 @@ import { setEnvironmentContext } from '@netlify/blobs'
 import serverless from 'serverless-http'
 import app from '../../server/src/app.js'
 
-const handleRequest = serverless(app)
+const handleRequest = serverless(app, { binary: ['image/*'] })
 
 export async function handler(event, context) {
   const headers = Object.fromEntries(
