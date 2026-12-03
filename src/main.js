@@ -55,9 +55,13 @@ const productCategories = [
   })),
 }))
 
+const grainsCategory = productCategories.find((category) => category.slug === 'grains')
+const pulsesCategory = productCategories.find((category) => category.slug === 'traditional-pulses')
+const pulsesImage = pulsesCategory.items[0]?.image || pulsesCategory.image
+
 const showcaseVideos = [
   { title: 'Grapes Picked by Hand', description: 'Watch ripe grapes gathered by hand among the vines.', url: 'https://videos.pexels.com/video-files/9947678/9947678-hd_1920_1080_25fps.mp4', poster: productCategories[0].items[1].image },
-  { title: 'Rice Harvest Unloaded to Truck', description: 'See harvested rice transferred into a truck for the journey to market.', url: 'https://videos.pexels.com/video-files/6685751/6685751-hd_1920_1080_25fps.mp4', poster: productCategories[2].image },
+  { title: 'Rice Harvest Unloaded to Truck', description: 'See harvested rice transferred into a truck for the journey to market.', url: 'https://videos.pexels.com/video-files/6685751/6685751-hd_1920_1080_25fps.mp4', poster: grainsCategory.image },
   { title: 'Harvest in Motion', description: 'A moving glimpse of farm life and the work behind every harvest.', url: 'https://videos.pexels.com/video-files/3195394/3195394-hd_1920_1080_25fps.mp4', poster: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1400&q=85' },
   { title: 'From Farm to Market', description: 'Follow fresh produce on its journey from the fields to the table.', url: 'https://videos.pexels.com/video-files/853889/853889-hd_1920_1080_25fps.mp4', poster: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=85' },
 ]
@@ -65,9 +69,9 @@ const farmMedia = [
   { type: 'photo', label: 'Growing season', title: 'Fields through the growing season', description: 'A look across the green fields where each harvest begins.', image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1400&q=85', alt: 'Green agricultural fields across a mountain valley' },
   { type: 'photo', label: 'Fruit harvest', title: 'Seasonal fruit, picked fresh', description: 'Explore the colors and textures of fresh seasonal produce.', image: productCategories[0].items[0].image, alt: 'Freshly harvested apples' },
   { type: 'video', label: 'Fruit picking', title: showcaseVideos[0].title, description: showcaseVideos[0].description, video: showcaseVideos[0].url, poster: productCategories[0].items[1].image },
-  { type: 'photo', label: 'Grains', title: 'From grain fields to sorting', description: 'A closer look at wholesome grains before they are prepared for market.', image: productCategories[2].image, alt: 'Golden grain field ready for harvest' },
+  { type: 'photo', label: 'Grains', title: 'From grain fields to sorting', description: 'A closer look at wholesome grains before they are prepared for market.', image: grainsCategory.image, alt: 'Golden grain field ready for harvest' },
   { type: 'photo', label: 'Sorting and packing', title: 'Careful selection before packing', description: 'Fresh produce selected and prepared for its journey to market.', image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=85', alt: 'Fresh produce arranged for market' },
-  { type: 'video', label: 'Grains to market', title: showcaseVideos[1].title, description: showcaseVideos[1].description, video: showcaseVideos[1].url, poster: productCategories[2].image },
+  { type: 'video', label: 'Grains to market', title: showcaseVideos[1].title, description: showcaseVideos[1].description, video: showcaseVideos[1].url, poster: grainsCategory.image },
   { type: 'video', label: 'Harvest in motion', title: showcaseVideos[2].title, description: showcaseVideos[2].description, video: showcaseVideos[2].url, poster: showcaseVideos[2].poster },
   { type: 'video', label: 'Farm to market', title: showcaseVideos[3].title, description: showcaseVideos[3].description, video: showcaseVideos[3].url, poster: showcaseVideos[3].poster },
 ]
@@ -158,9 +162,9 @@ function updateCatalogImages(categories, images = {}, photoStories = []) {
   showcaseVideos[2].poster = farmMedia[0].image
   farmMedia[1].image = productCategories[0].items[0].image
   farmMedia[2].poster = productCategories[0].items[1].image
-  farmMedia[3].image = productCategories[2].image
+  farmMedia[3].image = grainsCategory.image
   farmMedia[4].image = storefrontImage('storefront:farm-packing', 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=85')
-  farmMedia[5].poster = productCategories[2].image
+  farmMedia[5].poster = grainsCategory.image
   showcaseVideos[3].poster = storefrontImage('storefront:farm-market-produce', 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=85')
   farmMedia[7].poster = showcaseVideos[3].poster
   allProducts = productCategories.flatMap((category) => category.items.map((item) => ({ ...item, categorySlug: category.slug, categoryName: category.name })))
@@ -289,29 +293,30 @@ function homePage() {
     }).join('')
   const categoryCards = [
     { title: 'Fruits', image: productCategories[0].image, path: '/products/fresh-fruits', note: 'Fresh seasonal picks' },
-    { title: 'Grains', image: productCategories[2].image, path: '/products/grains', note: 'Wholesome pantry staples' },
+    { title: 'Grains', image: grainsCategory.image, path: '/products/grains', note: 'Wholesome pantry staples' },
     { title: 'Dry fruits', image: productCategories[1].image, path: '/products/dried-fruits', note: 'Naturally satisfying snacks' },
-    { title: 'Pulses', image: productCategories[2].items[0].image, path: '', note: 'Ask us about seasonal availability' },
+    { title: 'Pulses', image: pulsesImage, path: '', note: 'Ask us about seasonal availability' },
   ]
-  const bestPicks = [allProducts[0], allProducts[4], allProducts[8], allProducts[12]]
+  const bestPicks = ['fresh-fruits', 'dried-fruits', 'grains', 'seeds']
+    .flatMap((slug) => productCategories.find((category) => category.slug === slug)?.items.slice(0, 1) || [])
   const himachalProduce = [
     { title: 'Shimla apples', image: productCategories[0].items[0].image, note: 'Ask us to confirm that this batch is from Shimla and currently available.' },
-    { title: 'Himachali rajma', image: productCategories[2].items[0].image, note: 'Ask us to confirm the source and seasonal availability.' },
+    { title: 'Himachali rajma', image: pulsesImage, note: 'Ask us to confirm the source and seasonal availability.' },
     { title: 'Local walnuts', image: storefrontImage('storefront:home-walnuts', 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=800&q=80'), note: 'Ask us about sourcing and seasonal availability.' },
-    { title: 'Traditional grains & pulses', image: productCategories[2].image, note: 'Contact us to check what is available this season.' },
+    { title: 'Traditional grains & pulses', image: grainsCategory.image, note: 'Contact us to check what is available this season.' },
     { title: 'Seasonal local produce', image: farmMedia[0].image, note: 'Ask us what is in season and where each batch comes from.' },
   ]
   const himachalCards = himachalProduce.map((item) => `<article class="hill-produce-card"><img src="${item.image}" alt="${escapeHtml(item.title)}" loading="lazy"><div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.note)}</p><a href="${whatsappLink(`Hello PahadiKiltu, please share current availability and sourcing details for ${item.title}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div></article>`).join('')
   const comboCards = [
     { title: 'Build a fruit basket', description: 'Choose your favourite seasonal fruit and quantities from the catalogue.', image: productCategories[0].image, path: '/products/fresh-fruits', action: 'Choose fruits' },
-    { title: 'Stock up on grains', description: 'Browse grain staples and choose the quantities that suit your home.', image: productCategories[2].image, path: '/products/grains', action: 'Shop grains' },
+    { title: 'Stock up on grains', description: 'Browse grain staples and choose the quantities that suit your home.', image: grainsCategory.image, path: '/products/grains', action: 'Shop grains' },
   ]
   const photoStories = [
     { title: 'Crisp apples, picked fresh', label: 'Fresh fruit', image: productCategories[0].items[0].image, alt: 'Fresh red apples' },
     { title: showcaseVideos[0].title, label: 'Fruit in motion', description: showcaseVideos[0].description, video: showcaseVideos[0].url, image: showcaseVideos[0].poster, alt: 'Grapes picked by hand' },
     { title: 'Wholesome Himalayan almonds', label: 'Nuts & dry fruits', image: productCategories[1].items[0].image, alt: 'Almonds ready to enjoy' },
     { title: showcaseVideos[2].title, label: 'Harvest in motion', description: showcaseVideos[2].description, video: showcaseVideos[2].url, image: showcaseVideos[2].poster, alt: 'Harvest in the fields' },
-    { title: 'Goodness from the grain fields', label: 'Grains', image: productCategories[2].image, alt: 'Grain field ready for harvest' },
+    { title: 'Goodness from the grain fields', label: 'Grains', image: grainsCategory.image, alt: 'Grain field ready for harvest' },
     { title: showcaseVideos[1].title, label: 'Grains in motion', description: showcaseVideos[1].description, video: showcaseVideos[1].url, image: showcaseVideos[1].poster, alt: 'Rice harvest being transported' },
     { title: 'Naturally sweet dried fruits', label: 'Dried fruits', image: productCategories[1].image, alt: 'A mix of naturally dried fruit' },
     { title: showcaseVideos[3].title, label: 'From farm to market', description: showcaseVideos[3].description, video: showcaseVideos[3].url, image: showcaseVideos[3].poster, alt: 'Fresh produce on its way to market' },
@@ -326,7 +331,7 @@ function homePage() {
       : `<span class="photo-story-caption"><small>${escapeHtml(story.label)}</small><strong>${escapeHtml(story.title)}</strong>${story.description ? `<span>${escapeHtml(story.description)}</span>` : ''}</span><span class="photo-motion-badge"><span aria-hidden="true"></span> Fresh picks</span>`
     return `<article class="photo-story-card${index === 0 ? ' photo-story-featured' : ''}${story.video ? ' photo-story-video' : ''}" data-photo-story>${visual}${caption}</article>`
   }).join('')
-  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Freshness from the Hills, Delivered to Your Home.')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products/fresh-fruits', 'Shop Fruits', 'btn primary')}${link('/products/grains', 'Shop Grains', 'btn secondary')}</div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${productCategories[2].image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
+  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Freshness from the Hills, Delivered to Your Home.')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products/fresh-fruits', 'Shop Fruits', 'btn primary')}${link('/products/grains', 'Shop Grains', 'btn secondary')}</div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${grainsCategory.image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
   const storiesSection = hiddenSections.has('stories') ? '' : `<section class="section-block photo-stories-section home-media-section"><div class="section-heading"><div><p class="eyebrow">A little closer to nature</p><h2>Fresh from the hills</h2><p class="section-caption">Fruit, nuts and grains in photos, mixed with four short harvest clips that play as you browse.</p></div><span class="video-live-badge"><span aria-hidden="true"></span> Photos &amp; moving clips</span></div><div class="photo-stories-grid">${photoStoryCards}</div></section>`
   const categoriesSection = hiddenSections.has('categories') ? '' : `<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">Find your favourites</p><h2>Shop by Category</h2></div>${link('/products', 'View all products', 'text-link')}</div><div class="home-category-grid">${categoryCards.map((category) => category.path ? `<a class="home-category-card" href="${category.path}" data-route><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>` : `<a class="home-category-card category-coming-soon" href="${whatsappLink('Hello PahadiKiltu, please share your current pulses availability.')}" target="_blank" rel="noopener noreferrer"><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>`).join('')}</div></section>`
   const productsSection = hiddenSections.has('products') ? '' : `<section class="section-block catalogue-feature"><div class="section-heading"><div><p class="eyebrow">Picked from our current range</p><h2>Best Sellers</h2><p class="section-caption">Featured catalogue picks; not yet ranked by sales.</p></div>${link('/products', 'Shop all products', 'text-link')}</div><div class="home-product-grid">${bestPicks.map(productCard).join('')}</div></section>`
