@@ -298,7 +298,7 @@ function homePage() {
     { title: 'Pulses', image: pulsesImage, path: '', note: 'Ask us about seasonal availability' },
   ]
   const bestPicks = ['fresh-fruits', 'dried-fruits', 'grains', 'seeds']
-    .flatMap((slug) => productCategories.find((category) => category.slug === slug)?.items.slice(0, 1) || [])
+    .flatMap((slug) => allProducts.filter((product) => product.categorySlug === slug).slice(0, 1))
   const himachalProduce = [
     { title: 'Shimla apples', image: productCategories[0].items[0].image, note: 'Ask us to confirm that this batch is from Shimla and currently available.' },
     { title: 'Himachali rajma', image: pulsesImage, note: 'Ask us to confirm the source and seasonal availability.' },
