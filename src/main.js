@@ -270,17 +270,31 @@ function markClicked(element, message) {
 }
 
 function header() {
+  const productNavigation = `<div class="nav-product-menu"><button type="button" class="nav-product-toggle" aria-expanded="false" aria-controls="product-subnavigation">Products <span aria-hidden="true">⌄</span></button><div class="nav-product-submenu" id="product-subnavigation" aria-label="Product categories">${link('/products', 'All products', 'nav-product-category')}${productCategories.map((category) => link(`/products/${category.slug}`, escapeHtml(category.name), 'nav-product-category')).join('')}</div></div>`
   const accountLinks = state.admin
     ? `${link('/admin', 'Store Admin')}<span class="account-name">Hi, Admin</span><button type="button" class="header-action" data-admin-logout>Logout</button>`
     : state.auth
       ? `<span class="account-name">Hi, ${escapeHtml(state.auth.user.name)}</span><button type="button" class="header-action" data-logout>Logout</button> ${link('/admin', 'Store Admin')}`
       : `${link('/login', 'Login')} ${link('/register', 'Register')} ${link('/admin', 'Store Admin')}`
-  const navigation = state.siteContent?.navigation?.length
-    ? state.siteContent.navigation.map((item) => item.path === '/cart'
-      ? link(item.path, `${item.label} (${cartItemCount()})`)
-      : link(item.path, item.label)).join(' ')
-    : `${link('/', 'Home')} ${link('/about', 'About')} ${link('/farm', 'Farm Stories')} ${link('/products', 'Products')} ${link('/cart', `Cart (${cartItemCount()})`)} ${link('/contact-us', 'Contact Us')}`
-  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation} ${accountLinks}</nav></header>`
+  const links = state.siteContent?.navigation?.length
+    ? [...state.siteContent.navigation]
+    : [
+        { path: '/', label: 'Home' },
+        { path: '/about', label: 'About' },
+        { path: '/farm', label: 'Farm Stories' },
+        { path: '/products', label: 'Products' },
+        { path: '/cart', label: `Cart (${cartItemCount()})` },
+        { path: '/contact-us', label: 'Contact Us' },
+      ]
+  const hasProductsLink = links.some((item) => item.path === '/products')
+  const navigation = links.map((item) => {
+    if (item.path === '/products') return productNavigation
+    return item.path === '/cart'
+      ? link(item.path, `${item.label.replace(/\s*\(\d+\)$/, '')} (${cartItemCount()})`)
+      : link(item.path, item.label)
+  })
+  if (!hasProductsLink) navigation.splice(3, 0, productNavigation)
+  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation.join(' ')} ${accountLinks}</nav></header>`
 }
 
 function homePage() {
@@ -581,6 +595,13 @@ function navigate(path) {
 }
 
 document.addEventListener('click', (event) => {
+  const productNavigationToggle = event.target.closest('.nav-product-toggle')
+  if (productNavigationToggle) {
+    const isExpanded = productNavigationToggle.getAttribute('aria-expanded') === 'true'
+    productNavigationToggle.setAttribute('aria-expanded', String(!isExpanded))
+    document.querySelector('#product-subnavigation')?.classList.toggle('is-open', !isExpanded)
+    return
+  }
   const menuToggle = event.target.closest('.menu-toggle')
   if (menuToggle) {
     const navigation = document.querySelector('#site-navigation')
