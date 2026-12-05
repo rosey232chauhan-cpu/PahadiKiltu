@@ -1,6 +1,7 @@
 import './index.css'
 import './App.css'
 import pahadiKiltuLogo from './assets/pahadikiltu-logo.png'
+import { getAvailabilityBadge } from './product-stock.js'
 
 const productCategories = [
   {
@@ -212,8 +213,9 @@ async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
 function productCard(item) {
   const stock = Number(item.availableQuantity) || 0
   const unavailable = item.isAvailable === false || stock === 0
+  const stockBadge = getAvailabilityBadge(stock, unavailable)
   const quantityOptions = [1, 2, 5].filter((quantity) => quantity <= stock)
-  return `<article class="catalog-product-card" data-product-card data-name="${escapeHtml(item.name.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}"><div class="catalog-product-image"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><span class="availability-badge">${unavailable ? 'Out of stock' : `${stock} kg available`}</span></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${escapeHtml(item.name)}</h3><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p><label class="quantity-picker">Quantity<select aria-label="Quantity of ${escapeHtml(item.name)} in kilograms" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${quantity} kg</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button></div></article>`
+  return `<article class="catalog-product-card" data-product-card data-name="${escapeHtml(item.name.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}"><div class="catalog-product-image"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><span class="availability-badge${stockBadge.lowStock ? ' availability-badge-low-stock' : ''}">${stockBadge.label}</span></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${escapeHtml(item.name)}</h3><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p><label class="quantity-picker">Quantity<select aria-label="Quantity of ${escapeHtml(item.name)} in kilograms" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${quantity} kg</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button></div></article>`
 }
 
 function showToast(message, type = 'success') {
@@ -278,7 +280,7 @@ function header() {
       ? link(item.path, `${item.label} (${cartItemCount()})`)
       : link(item.path, item.label)).join(' ')
     : `${link('/', 'Home')} ${link('/about', 'About')} ${link('/farm', 'Farm Stories')} ${link('/products', 'Products')} ${link('/cart', `Cart (${cartItemCount()})`)} ${link('/contact-us', 'Contact Us')}`
-  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><nav>${navigation} ${accountLinks}</nav></header>`
+  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation} ${accountLinks}</nav></header>`
 }
 
 function homePage() {
@@ -366,7 +368,7 @@ function aboutPage() {
 }
 
 function productsPage() {
-  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search the catalogue, filter by category or price, and choose your quantity in kilograms. Available stock updates automatically as orders are placed.</p></section><section class="catalogue-controls" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${category.name}</option>`).join('')}</select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label></section><p class="catalog-results" id="catalog-results" aria-live="polite">${allProducts.length} products</p><section class="catalog-product-grid" id="catalog-product-grid">${allProducts.map(productCard).join('')}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div>`
+  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search the catalogue, filter by category or price, and choose your quantity in kilograms. Available stock updates automatically as orders are placed.</p></section><div class="catalog-mobile-toolbar"><button type="button" class="catalog-menu-toggle" aria-label="Open product menu" aria-expanded="false" aria-controls="catalog-menu"><span aria-hidden="true">☰</span> Product menu</button></div><section class="catalogue-controls" id="catalog-menu" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label></section><p class="catalog-results" id="catalog-results" aria-live="polite">${allProducts.length} products</p><section class="catalog-product-grid" id="catalog-product-grid">${allProducts.map(productCard).join('')}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div>`
 }
 
 function categoryPage(slug) {
@@ -579,6 +581,24 @@ function navigate(path) {
 }
 
 document.addEventListener('click', (event) => {
+  const menuToggle = event.target.closest('.menu-toggle')
+  if (menuToggle) {
+    const navigation = document.querySelector('#site-navigation')
+    const isExpanded = menuToggle.getAttribute('aria-expanded') === 'true'
+    menuToggle.setAttribute('aria-expanded', String(!isExpanded))
+    menuToggle.setAttribute('aria-label', isExpanded ? 'Open navigation' : 'Close navigation')
+    navigation?.classList.toggle('is-open', !isExpanded)
+    return
+  }
+  const catalogMenuToggle = event.target.closest('.catalog-menu-toggle')
+  if (catalogMenuToggle) {
+    const menu = document.querySelector('#catalog-menu')
+    const isExpanded = catalogMenuToggle.getAttribute('aria-expanded') === 'true'
+    catalogMenuToggle.setAttribute('aria-expanded', String(!isExpanded))
+    catalogMenuToggle.setAttribute('aria-label', isExpanded ? 'Open product menu' : 'Close product menu')
+    menu?.classList.toggle('is-open', !isExpanded)
+    return
+  }
   const adminTab = event.target.closest('[data-admin-tab]')
   if (adminTab) {
     state.adminTab = adminTab.dataset.adminTab

@@ -2116,6 +2116,12 @@ a.is-clicked {
   font-weight: 700;
 }
 
+.availability-badge-low-stock {
+  border-color: rgba(151, 59, 29, 0.25);
+  background: rgba(255, 238, 229, 0.96);
+  color: #973b1d;
+}
+
 .catalog-product-content {
   display: flex;
   height: 100%;
@@ -3002,5 +3008,109 @@ a.is-clicked {
   .photo-story-card {
     opacity: 1;
     transform: none;
+  }
+}
+
+.menu-toggle {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .site-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(36, 75, 54, 0.32);
+    border-radius: 10px;
+    background: #fffdf8;
+    color: var(--forest);
+    font: inherit;
+    font-size: 1.6rem;
+    cursor: pointer;
+  }
+
+  .menu-toggle:focus-visible {
+    outline: 3px solid var(--moss);
+    outline-offset: 2px;
+  }
+
+  .site-header nav:not(.is-open) {
+    display: none;
+  }
+
+  .site-header nav.is-open {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid rgba(36, 75, 54, 0.12);
+    border-radius: 12px;
+    background: #fffdf8;
+  }
+
+  .site-header nav.is-open a,
+  .site-header nav.is-open .account-name,
+  .site-header nav.is-open .header-action {
+    width: 100%;
+  }
+
+  .catalog-mobile-toolbar {
+    display: flex;
+  }
+
+  .catalog-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 46px;
+    border: 1px solid rgba(36, 75, 54, 0.24);
+    border-radius: 10px;
+    padding: 0.65rem 0.85rem;
+    background: #fffdf8;
+    color: var(--forest);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .catalogue-controls:not(.is-open) {
+    display: none;
+  }
+
+  .catalogue-controls.is-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.catalog-mobile-toolbar {
+  display: none;
+  margin-bottom: 0.85rem;
+}
+
+.catalog-menu-toggle {
+  display: none;
+}
+
+@media (max-width: 620px) {
+  .catalogue-controls.is-open {
+    grid-template-columns: 1fr;
+  }
+
+  .catalog-menu-toggle {
+    width: 100%;
+    justify-content: center;
   }
 }
