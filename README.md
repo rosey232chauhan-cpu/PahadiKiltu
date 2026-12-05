@@ -43,6 +43,10 @@ Admin credentials are provided only through server environment variables; there 
 
 The storefront includes an **Our Story** page at `/our-story`. Store admins can edit its headings, paragraphs, and product highlights in **Admin > Website content > Our Story page**. Replace or restore its four photos in **Admin > Website photos**; uploads support JPEG, PNG, WebP, or GIF files up to 2 MB.
 
+## Blog page
+
+The storefront includes **The Pahadi Journal** at `/blog`. Store admins can edit all page copy and add, remove, reorder, and update story cards under **Admin > Website content > Blog page**. Each story can include an image URL and accessible image description; up to 50 story cards are supported.
+
 ## Deploy to Netlify
 
 Connect this repository to Netlify. The included `netlify.toml` builds the Vite site to `dist`, deploys `netlify/functions/api.mjs` as the API, routes `/api/*` requests to that function, and sends other paths to the single-page app.

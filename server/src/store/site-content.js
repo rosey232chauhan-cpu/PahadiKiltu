@@ -19,6 +19,7 @@ export const defaultSiteContent = {
     { label: 'Home', path: '/' },
     { label: 'About', path: '/about' },
     { label: 'Our Story', path: '/our-story' },
+    { label: 'Blog', path: '/blog' },
     { label: 'Farm Stories', path: '/farm' },
     { label: 'Products', path: '/products' },
     { label: 'Cart', path: '/cart' },
@@ -74,6 +75,29 @@ export const defaultSiteContent = {
     closing: 'Carrying the Spirit of the Mountains, One Kiltu at a Time!',
     tagline: 'PahadiKiltu – Taste Tradition. Feel the Mountains.',
   },
+  blog: {
+    title: 'The Pahadi Journal',
+    subtitle: 'Stories, Flavours & Traditions from the Himalayas',
+    welcome: 'Welcome to the PahadiKiltu Blog — your little corner of the mountains!',
+    introduction: [
+      'Explore the flavours of Himachal, learn about traditional Pahadi food, discover the goodness of seasonal fruits and grains, and get inspired by the beautiful clothing and traditions of our hills.',
+      'From the farms and orchards to traditional kitchens and mountain homes, every story brings you closer to the Himalayan way of life.',
+    ],
+    callout: 'Discover. Learn. Celebrate Pahadi Culture.',
+    storiesTitle: 'Explore Our Stories',
+    stories: [
+      { title: 'The Taste of Himachal: Traditional Foods You Must Try', description: 'Discover the delicious world of Himachali cuisine, from Siddu and Madra to Babru and other traditional dishes. Learn about the ingredients, flavours, and food traditions that make Himachal special.', image: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1200&q=85', imageAlt: 'Traditional food served for a meal' },
+      { title: 'Kinnauri Rajma: A Taste of the Mountains', description: 'Explore the unique appeal of Kinnauri Rajma, its place in traditional mountain meals, and delicious ways to prepare this popular Pahadi pulse.', image: 'https://images.unsplash.com/photo-1515543904379-3d757afe72e1?auto=format&fit=crop&w=1200&q=85', imageAlt: 'A wholesome bowl of food' },
+      { title: 'From Himalayan Orchards: The Goodness of Fresh Fruits', description: 'Discover the fruits associated with Himachal’s beautiful orchards, including apples, cherries, plums, apricots, and more. Learn about seasonal varieties and ways to enjoy them.', image: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=1200&q=85', imageAlt: 'A colorful selection of fresh fruit' },
+      { title: 'Dry Fruits: Small Bites, Big Goodness', description: 'Get to know almonds, walnuts, apricot kernels, and other dry fruits. Explore their nutritional value and simple ways to include them in your everyday diet.', image: 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?auto=format&fit=crop&w=1200&q=85', imageAlt: 'Assorted nuts and dry fruits' },
+      { title: 'The Traditional Himachali Kiltu: A Basket Full of Heritage', description: 'Learn about the traditional Kiltu, its everyday use in mountain life, and why this simple basket inspired the name of PahadiKiltu.', image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85', imageAlt: 'A green mountain landscape' },
+      { title: 'The Beauty of Himachali Traditional Clothing', description: 'Discover the colourful world of Pahadi clothing, traditional caps, shawls, patterns, and regional styles that reflect the cultural identity of Himachal Pradesh.', image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1200&q=85', imageAlt: 'Traditional clothing and textile patterns' },
+      { title: 'Grains and Pulses: The Foundation of Pahadi Food', description: 'Explore the grains and pulses used in traditional mountain kitchens and learn how they contribute to wholesome everyday meals.', image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=85', imageAlt: 'Golden grain field' },
+    ],
+    promiseTitle: 'Our Promise',
+    promise: 'At PahadiKiltu, we believe that every product has a story worth sharing. Through our blog, we hope to preserve traditional knowledge, celebrate local culture, and inspire you to explore the richness of the Himalayas.',
+    closing: 'Stay connected with the mountains. There is always another Pahadi story to discover!',
+  },
   contact: {
     title: 'Contact Us',
     email: 'hello@pahadikiltu.com',
@@ -86,11 +110,16 @@ export const defaultSiteContent = {
 
 function mergeContent(saved = {}) {
   const savedNavigation = Array.isArray(saved.navigation) ? [...saved.navigation] : [...defaultSiteContent.navigation]
-  if (!savedNavigation.some((item) => item?.path === '/our-story')) {
-    const aboutIndex = savedNavigation.findIndex((item) => item?.path === '/about')
-    savedNavigation.splice(aboutIndex < 0 ? Math.min(2, savedNavigation.length) : aboutIndex + 1, 0, { label: 'Our Story', path: '/our-story' })
+  for (const requiredPage of [
+    { label: 'Our Story', path: '/our-story', after: '/about' },
+    { label: 'Blog', path: '/blog', after: '/our-story' },
+  ]) {
+    if (savedNavigation.some((item) => item?.path === requiredPage.path)) continue
+    const previousPageIndex = savedNavigation.findIndex((item) => item?.path === requiredPage.after)
+    savedNavigation.splice(previousPageIndex < 0 ? Math.min(2, savedNavigation.length) : previousPageIndex + 1, 0, { label: requiredPage.label, path: requiredPage.path })
   }
   const savedStory = saved.story && typeof saved.story === 'object' && !Array.isArray(saved.story) ? saved.story : {}
+  const savedBlog = saved.blog && typeof saved.blog === 'object' && !Array.isArray(saved.blog) ? saved.blog : {}
   const boundedText = (value, fallback, maxLength) => typeof value === 'string' ? value.slice(0, maxLength) : fallback
   const storyParagraphs = (value, fallback) => Array.isArray(value)
     ? value.filter((paragraph) => typeof paragraph === 'string').slice(0, 20).map((paragraph) => paragraph.slice(0, 2000))
@@ -101,6 +130,14 @@ function mergeContent(saved = {}) {
       description: boundedText(item.description, '', 500),
     })).filter((item) => item.title || item.description)
     : defaultSiteContent.story.offerings
+  const blogStories = Array.isArray(savedBlog.stories)
+    ? savedBlog.stories.filter((item) => item && typeof item === 'object').slice(0, 50).map((item) => ({
+      title: boundedText(item.title, '', 160),
+      description: boundedText(item.description, '', 2000),
+      image: boundedText(item.image, '', 2000),
+      imageAlt: boundedText(item.imageAlt, '', 200),
+    })).filter((item) => item.title || item.description)
+    : defaultSiteContent.blog.stories
   return {
     ...defaultSiteContent,
     ...saved,
@@ -122,6 +159,18 @@ function mergeContent(saved = {}) {
       more: storyParagraphs(savedStory.more, defaultSiteContent.story.more),
       closing: boundedText(savedStory.closing, defaultSiteContent.story.closing, 240),
       tagline: boundedText(savedStory.tagline, defaultSiteContent.story.tagline, 240),
+    },
+    blog: {
+      title: boundedText(savedBlog.title, defaultSiteContent.blog.title, 160),
+      subtitle: boundedText(savedBlog.subtitle, defaultSiteContent.blog.subtitle, 240),
+      welcome: boundedText(savedBlog.welcome, defaultSiteContent.blog.welcome, 500),
+      introduction: storyParagraphs(savedBlog.introduction, defaultSiteContent.blog.introduction),
+      callout: boundedText(savedBlog.callout, defaultSiteContent.blog.callout, 240),
+      storiesTitle: boundedText(savedBlog.storiesTitle, defaultSiteContent.blog.storiesTitle, 120),
+      stories: blogStories,
+      promiseTitle: boundedText(savedBlog.promiseTitle, defaultSiteContent.blog.promiseTitle, 120),
+      promise: boundedText(savedBlog.promise, defaultSiteContent.blog.promise, 2000),
+      closing: boundedText(savedBlog.closing, defaultSiteContent.blog.closing, 500),
     },
     navigation: savedNavigation,
     hiddenHomeSections: Array.isArray(saved.hiddenHomeSections) ? saved.hiddenHomeSections : [],
