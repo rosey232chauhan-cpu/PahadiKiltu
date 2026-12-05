@@ -34,6 +34,7 @@ router.post('/', async (req, res) => {
     address: String(customer.address).trim().slice(0, 500),
     paymentMethod,
     status: paymentMethod === 'cod' ? 'confirmed' : 'payment_pending',
+    fulfillmentStatus: 'processing',
     items: totals.items,
     subtotal: totals.subtotal,
     shippingCharge: totals.shippingCharge,
@@ -100,27 +101,52 @@ router.post('/', async (req, res) => {
 
 router.get('/history', async (req, res) => {
   const phone = String(req.query.phone ?? '').trim()
-  if (!phone) {
+  const normalized = phone.replace(/\D/g, '')
+  if (normalized.length < 7 || normalized.length > 15) {
     return res.status(400).json({ error: 'Phone number is required.' })
   }
   try {
-    res.json({ orders: await listOrdersByPhone(phone) })
-  } catch {
+    const orders = await listOrdersByPhone(phone)
+    res.json({
+      orders: orders.map((order) => ({
+        orderId: order.orderId,
+        createdAt: order.createdAt,
+        fulfillmentStatus: order.fulfillmentStatus || 'processing',
+        paymentStatus: order.status === 'paid' ? 'paid' : order.paymentMethod === 'cod' ? 'cash on delivery' : 'pending',
+        total: order.total,
+      })),
+    })
+  } catch (error) {
+    console.error('Unable to load public order history:', error)
     res.status(500).json({ error: 'Order history could not be loaded.' })
   }
 })
 
 router.get('/:orderId', async (req, res) => {
+  const phone = String(req.query.phone ?? '').replace(/\D/g, '')
+  if (phone.length < 7 || phone.length > 15) {
+    return res.status(400).json({ error: 'Order number and checkout phone number are required.' })
+  }
   let order
   try {
     order = await getOrderById(req.params.orderId)
-  } catch {
+  } catch (error) {
+    console.error('Unable to load order for tracking:', error)
     return res.status(500).json({ error: 'Order could not be loaded.' })
   }
-  if (!order) {
+  if (!order || String(order.phone).replace(/\D/g, '') !== phone) {
     return res.status(404).json({ error: 'Order not found.' })
   }
-  res.json({ order })
+  res.json({
+    order: {
+      orderId: order.orderId,
+      createdAt: order.createdAt,
+      fulfillmentStatus: order.fulfillmentStatus || 'processing',
+      paymentStatus: order.status === 'paid' ? 'paid' : order.paymentMethod === 'cod' ? 'cash on delivery' : 'pending',
+      trackingReference: order.trackingReference || '',
+      items: order.items.map((item) => ({ name: item.name, quantity: item.quantity })),
+    },
+  })
 })
 
 export default router

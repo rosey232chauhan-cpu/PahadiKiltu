@@ -16,6 +16,13 @@ test('shows standard availability at 10 kg or more', () => {
   })
 })
 
+test('formats half-kilogram pack availability clearly', () => {
+  assert.deepEqual(getAvailabilityBadge(0.5, false), {
+    label: 'Only 500 g left',
+    lowStock: true,
+  })
+})
+
 test('shows out of stock when unavailable or quantity is zero', () => {
   assert.deepEqual(getAvailabilityBadge(0, false), {
     label: 'Out of stock',

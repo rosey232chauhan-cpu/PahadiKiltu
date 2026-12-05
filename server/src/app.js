@@ -8,6 +8,7 @@ import mediaRouter from './routes/media.js'
 import ordersRouter from './routes/orders.js'
 import paymentsRouter from './routes/payments.js'
 import productsRouter from './routes/products.js'
+import reviewsRouter from './routes/reviews.js'
 import contentRouter from './routes/content.js'
 
 const app = express()
@@ -27,6 +28,7 @@ app.use('/api/admin', adminRouter)
 app.use('/api/media', mediaRouter)
 app.use('/api/products', productsRouter)
 app.use('/api/orders', ordersRouter)
+app.use('/api/reviews', reviewsRouter)
 app.use('/api/payments', paymentsRouter)
 app.use('/api/contact', contactRouter)
 app.use('/api/content', contentRouter)

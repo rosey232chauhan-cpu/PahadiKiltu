@@ -1,19 +1,19 @@
 :root {
-  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-family: "Poppins", "Trebuchet MS", "Segoe UI", sans-serif;
   color: #293a2d;
-  background: #f5f3e9;
+  background: #f8f6ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --forest: #244b36;
-  --forest-deep: #193b2b;
+  --forest: #315b3c;
+  --forest-deep: #25472f;
   --leaf: #64804c;
   --moss: #8c9a63;
-  --cream: #f5f3e9;
+  --cream: #f8f6ef;
   --paper: #fffdf6;
-  --earth: #dcd7c4;
-  --clay: #b66f4d;
+  --earth: #e8d7b5;
+  --clay: #a64b35;
   --ink: #293a2d;
   --muted: #647064;
   --orchard-background: url("https://images.unsplash.com/photo-1570913149827-d2ac84ab3f9a?auto=format&fit=crop&w=1920&q=80");
@@ -47,7 +47,7 @@ body::before {
   z-index: 0;
   inset: 0;
   background:
-    linear-gradient(rgba(245, 243, 233, 0.58), rgba(245, 243, 233, 0.72)),
+    linear-gradient(rgba(248, 246, 239, 0.58), rgba(248, 246, 239, 0.72)),
     var(--orchard-background) center / cover no-repeat;
   content: "";
   pointer-events: none;

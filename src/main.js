@@ -30,6 +30,15 @@ const productCategories = [
     slug: 'local-specialities', name: 'Local Specialities', description: 'Discover local specialities from the Himalayan region.', image: 'https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=1200&q=80', items: [],
   },
   {
+    slug: 'traditional-foods', name: 'Traditional Foods', description: 'Explore traditional foods inspired by Himachali kitchens.', image: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1200&q=80', items: [],
+  },
+  {
+    slug: 'pahadi-clothing', name: 'Pahadi Clothing', description: 'Discover clothing inspired by the colors and traditions of Himachal.', image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1200&q=80', items: [],
+  },
+  {
+    slug: 'traditional-accessories', name: 'Traditional Accessories', description: 'Explore traditional accessories inspired by Pahadi culture.', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=1200&q=80', items: [],
+  },
+  {
     slug: 'grains', name: 'Grains', description: 'Wholesome, naturally grown grains sourced from trusted mountain farms.', image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80', items: [
       ['Brown Rice', '₹120/kg', 'Nutritious whole grain rice with earthy flavor and texture.', 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=1200&q=80'],
       ['Quinoa', '₹340/kg', 'Protein-rich super grain for salads, bowls, and healthy meals.', 'https://images.unsplash.com/photo-1515543904379-3d757afe72e1?auto=format&fit=crop&w=1200&q=80'],
@@ -121,13 +130,18 @@ const state = {
     ...item,
     id: item.sku || item.id,
   })),
+  wishlistSkus: JSON.parse(localStorage.getItem('pahaditokri_wishlist') || '[]'),
+  productReviews: {},
   orderHistory: JSON.parse(localStorage.getItem('pahaditokri_orders') || '[]'),
+  trackedOrder: null,
   admin: JSON.parse(localStorage.getItem('pahaditokri_admin') || 'null'),
   adminTab: 'products',
   storefrontImages: {},
   photoStories: [],
   adminImages: [],
   adminProducts: [],
+  adminOrders: [],
+  adminReviews: [],
   adminPhotoStories: [],
   adminImagesLoaded: false,
   siteContent: null,
@@ -197,6 +211,7 @@ let mediaObserver
 localStorage.removeItem('pahaditokri_auth')
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]))
 const parsePrice = (price) => Number(price.replace(/[^0-9.]/g, '')) || 0
+const formatQuantity = (quantity) => quantity === 0.5 ? '500 g' : `${Number.isInteger(quantity) ? quantity : quantity.toFixed(1)} kg`
 const itemWithCartData = (item, categoryName, quantity = 1) => ({ ...item, id: item.sku, categoryName, quantity, priceNumber: parsePrice(item.price) })
 const storefrontImage = (target, fallback) => state.storefrontImages[target] || fallback
 const cartTotals = () => {
@@ -208,10 +223,11 @@ const cartTotals = () => {
 let allProducts = productCategories.flatMap((category) => category.items.map((item) => ({ ...item, categorySlug: category.slug, categoryName: category.name })))
 const saveState = () => {
   localStorage.setItem('pahaditokri_cart', JSON.stringify(state.cartItems))
+  localStorage.setItem('pahaditokri_wishlist', JSON.stringify(state.wishlistSkus))
   localStorage.setItem('pahaditokri_orders', JSON.stringify(state.orderHistory))
   localStorage.setItem('pahaditokri_admin', JSON.stringify(state.admin))
 }
-const cartItemCount = () => state.cartItems.reduce((total, item) => total + item.quantity, 0)
+const cartItemCount = () => state.cartItems.length
 const link = (path, label, className = '') => `<a href="${path}" class="${className}" data-route>${label}</a>`
 const whatsappLink = (message) => {
   const number = state.siteContent?.whatsappNumber || whatsappNumber
@@ -296,6 +312,7 @@ async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
   const contentResult = await contentResponse.json().catch(() => ({}))
   if (contentResponse.ok && contentResult.content) state.siteContent = contentResult.content
   if (Array.isArray(catalog.categories)) updateCatalogImages(catalog.categories, catalog.storefrontImages, catalog.photoStories)
+  void loadReviewSummaries()
   const storefrontChanged = previousStorefront !== JSON.stringify({
     categories: productCategories,
     images: state.storefrontImages,
@@ -307,10 +324,19 @@ async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
 
 function productCard(item) {
   const stock = Number(item.availableQuantity) || 0
-  const unavailable = item.isAvailable === false || stock === 0
+  const unavailable = item.isAvailable === false || stock < 0.5
   const stockBadge = getAvailabilityBadge(stock, unavailable)
-  const quantityOptions = [1, 2, 5].filter((quantity) => quantity <= stock)
-  return `<article class="catalog-product-card" data-product-card data-name="${escapeHtml(item.name.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}"><div class="catalog-product-image"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><span class="availability-badge${stockBadge.lowStock ? ' availability-badge-low-stock' : ''}">${stockBadge.label}</span></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${escapeHtml(item.name)}</h3><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p><label class="quantity-picker">Quantity<select aria-label="Quantity of ${escapeHtml(item.name)} in kilograms" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${quantity} kg</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button></div></article>`
+  const quantityOptions = [0.5, 1].filter((quantity) => quantity <= stock)
+  const reviews = state.productReviews[item.sku]
+  const rating = reviews?.count ? `${reviews.average.toFixed(1)} ★ (${reviews.count})` : reviews?.error ? 'Reviews unavailable' : 'No reviews yet'
+  const wishlisted = state.wishlistSkus.includes(item.sku)
+  const detailPath = `/product/${encodeURIComponent(item.sku)}`
+  return `<article class="catalog-product-card" data-product-card data-order="${allProducts.findIndex((product) => product.sku === item.sku)}" data-name="${escapeHtml(`${item.name} ${item.categoryName} ${item.info}`.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}" data-stock="${stock}"><div class="catalog-product-image"><a href="${detailPath}" data-route aria-label="View ${escapeHtml(item.name)} details"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"></a><span class="availability-badge${stockBadge.lowStock ? ' availability-badge-low-stock' : ''}">${escapeHtml(stockBadge.label)}</span><button class="wishlist-toggle" type="button" data-wishlist="${escapeHtml(item.sku)}" aria-label="${wishlisted ? 'Remove' : 'Add'} ${escapeHtml(item.name)} ${wishlisted ? 'from' : 'to'} wishlist" aria-pressed="${wishlisted}">${wishlisted ? '♥' : '♡'}</button></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${link(detailPath, escapeHtml(item.name))}</h3><p class="catalog-product-rating" aria-label="${escapeHtml(rating)}">${escapeHtml(rating)}</p><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p><label class="quantity-picker">Pack size<select aria-label="Pack size for ${escapeHtml(item.name)}" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${formatQuantity(quantity)}</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button></div></article>`
+}
+
+function rajmaEnquiryCard() {
+  const message = 'Hello PahadiKiltu, please share the current price and availability for Kinnauri Rajma.'
+  return `<article class="catalog-product-card rajma-enquiry-card" data-product-card data-order="999999" data-name="kinnauri rajma traditional pulses" data-category="traditional-pulses" data-price="enquiry" data-stock="0"><div class="catalog-product-image"><img src="${escapeHtml(pulsesImage)}" alt="Traditional pulses" loading="lazy"><span class="availability-badge">Price on enquiry</span></div><div class="catalog-product-content"><p class="catalog-product-category">Traditional Pulses</p><h3>Kinnauri Rajma</h3><p class="catalog-product-description">Authentic mountain pulses. Contact us for the current price and availability.</p><p class="catalog-product-price">Price on enquiry</p><a class="btn secondary" href="${whatsappLink(message)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div></article>`
 }
 
 function showToast(message, type = 'success') {
@@ -389,7 +415,9 @@ function header() {
       : link(item.path, item.label)
   })
   if (!hasProductsLink) navigation.splice(3, 0, productNavigation)
-  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation.join(' ')} ${accountLinks}</nav></header>`
+  if (!links.some((item) => item.path === '/wishlist')) navigation.push(link('/wishlist', `Wishlist (${state.wishlistSkus.length})`))
+  if (!links.some((item) => item.path === '/account')) navigation.push(link('/account', 'My Account'))
+  return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation.join(' ')} ${accountLinks}<form class="header-search-form" id="header-search-form" role="search"><input type="search" name="query" placeholder="Search products" aria-label="Search products"><button type="submit" class="btn secondary">Search</button></form></nav></header>`
 }
 
 function renderCmsPageSections(pageKey, excludeIds = []) {
@@ -423,21 +451,16 @@ function homePage() {
       return `<section class="section-block cms-custom-block"><div>${block.title ? `<h2>${escapeHtml(block.title)}</h2>` : ''}${block.text ? `<p>${escapeHtml(block.text)}</p>` : ''}${action}</div>${image}</section>`
     }).join('')
   const categoryCards = [
-    { title: 'Fruits', image: productCategories[0].image, path: '/products/fresh-fruits', note: 'Fresh seasonal picks' },
-    { title: 'Grains', image: grainsCategory.image, path: '/products/grains', note: 'Wholesome pantry staples' },
-    { title: 'Dry fruits', image: productCategories[1].image, path: '/products/dried-fruits', note: 'Naturally satisfying snacks' },
-    { title: 'Pulses', image: pulsesImage, path: '', note: 'Ask us about seasonal availability' },
+    { title: 'Fresh Fruits', image: productCategories[0].image, path: '/products/fresh-fruits', note: 'Fresh seasonal picks' },
+    { title: 'Dry Fruits', image: productCategories[1].image, path: '/products/dried-fruits', note: 'Naturally satisfying snacks' },
+    { title: 'Grains & Pulses', image: grainsCategory.image, path: '/products?category=grains-pulses', note: 'Wholesome pantry staples' },
+    { title: 'Traditional Foods', image: productCategories.find((category) => category.slug === 'traditional-foods').image, path: '/products/traditional-foods', note: 'Traditional Himachali flavours' },
+    { title: 'Pahadi Clothing', image: productCategories.find((category) => category.slug === 'pahadi-clothing').image, path: '/products/pahadi-clothing', note: 'Inspired by mountain traditions' },
+    { title: 'Traditional Accessories', image: productCategories.find((category) => category.slug === 'traditional-accessories').image, path: '/products/traditional-accessories', note: 'Local craft and culture' },
   ]
-  const bestPicks = ['fresh-fruits', 'dried-fruits', 'grains', 'seeds']
-    .flatMap((slug) => allProducts.filter((product) => product.categorySlug === slug).slice(0, 1))
-  const himachalProduce = [
-    { title: 'Shimla apples', image: productCategories[0].items[0].image, note: 'Ask us to confirm that this batch is from Shimla and currently available.' },
-    { title: 'Himachali rajma', image: pulsesImage, note: 'Ask us to confirm the source and seasonal availability.' },
-    { title: 'Local walnuts', image: storefrontImage('storefront:home-walnuts', 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=800&q=80'), note: 'Ask us about sourcing and seasonal availability.' },
-    { title: 'Traditional grains & pulses', image: grainsCategory.image, note: 'Contact us to check what is available this season.' },
-    { title: 'Seasonal local produce', image: homeGallery?.items.find((item) => item.kind === 'photo')?.src || farmMedia[0].image, note: 'Ask us what is in season and where each batch comes from.' },
-  ]
-  const himachalCards = himachalProduce.map((item) => `<article class="hill-produce-card"><img src="${item.image}" alt="${escapeHtml(item.title)}" loading="lazy"><div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.note)}</p><a href="${whatsappLink(`Hello PahadiKiltu, please share current availability and sourcing details for ${item.title}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div></article>`).join('')
+  const driedApricot = allProducts.find((product) => product.sku === 'dried-fruits-dried-apricot')
+  const rajmaCard = rajmaEnquiryCard()
+  const featuredProducts = `${rajmaCard}${driedApricot ? productCard(driedApricot) : ''}`
   const comboCards = [
     { title: 'Build a fruit basket', description: 'Choose your favourite seasonal fruit and quantities from the catalogue.', image: productCategories[0].image, path: '/products/fresh-fruits', action: 'Choose fruits' },
     { title: 'Stock up on grains', description: 'Browse grain staples and choose the quantities that suit your home.', image: grainsCategory.image, path: '/products/grains', action: 'Shop grains' },
@@ -464,16 +487,16 @@ function homePage() {
       : `<span class="photo-story-caption"><small>${escapeHtml(story.label)}</small><strong>${escapeHtml(story.title)}</strong>${story.description ? `<span>${escapeHtml(story.description)}</span>` : ''}</span><span class="photo-motion-badge"><span aria-hidden="true"></span> Fresh picks</span>`
     return `<article class="photo-story-card${index === 0 ? ' photo-story-featured' : ''}${story.video ? ' photo-story-video' : ''}" data-photo-story>${visual}${caption}</article>`
   }).join('')
-  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Freshness from the Hills, Delivered to Your Home.')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products', 'Shop Now', 'btn primary')}<a href="#himachal" class="btn secondary">Explore Himachal</a></div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${grainsCategory.image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
+  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Welcome to PahadiKiltu')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products', 'Shop Now', 'btn primary')}<a href="#himachal" class="btn secondary">Explore Himachal</a></div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${grainsCategory.image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
   const storiesSection = hiddenSections.has('stories') || !homeGallery ? '' : `<section class="section-block photo-stories-section home-media-section"><div class="section-heading"><div>${homeGallery.eyebrow ? `<p class="eyebrow">${escapeHtml(homeGallery.eyebrow)}</p>` : ''}<h2>${escapeHtml(homeGallery.heading)}</h2>${homeGallery.description ? `<p class="section-caption">${escapeHtml(homeGallery.description)}</p>` : ''}</div><span class="video-live-badge"><span aria-hidden="true"></span> Photos &amp; moving clips</span></div><div class="photo-stories-grid">${photoStoryCards}</div></section>`
-  const categoriesSection = hiddenSections.has('categories') ? '' : `<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">Find your favourites</p><h2>Shop by Category</h2></div>${link('/products', 'View all products', 'text-link')}</div><div class="home-category-grid">${categoryCards.map((category) => category.path ? `<a class="home-category-card" href="${category.path}" data-route><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>` : `<a class="home-category-card category-coming-soon" href="${whatsappLink('Hello PahadiKiltu, please share your current pulses availability.')}" target="_blank" rel="noopener noreferrer"><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>`).join('')}</div></section>`
-  const productsSection = hiddenSections.has('products') ? '' : `<section class="section-block catalogue-feature"><div class="section-heading"><div><p class="eyebrow">Picked from our current range</p><h2>Best Sellers</h2><p class="section-caption">Featured catalogue picks; not yet ranked by sales.</p></div>${link('/products', 'Shop all products', 'text-link')}</div><div class="home-product-grid">${bestPicks.map(productCard).join('')}</div></section>`
-  const himachalSection = hiddenSections.has('himachal') ? '' : `<section id="himachal" class="section-block himachal-section"><div class="himachal-intro"><p class="eyebrow">Our home in the hills</p><h2>From the Hills of Himachal</h2><p>Our business is based in Karal, Kotkhai, Shimla. Product origins and seasonal availability can vary by batch—ask us and we’ll confirm before you order.</p></div><div class="hill-produce-grid">${himachalCards}</div></section>`
+  const categoriesSection = hiddenSections.has('categories') ? '' : `<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">Discover the PahadiKiltu range</p><h2>Explore Our Collections</h2></div>${link('/products', 'View all products', 'text-link')}</div><div class="home-category-grid">${categoryCards.map((category) => `<a class="home-category-card" href="${category.path}" data-route><img src="${category.image}" alt="${escapeHtml(category.title)}" loading="lazy"><span><strong>${escapeHtml(category.title)}</strong><small>${escapeHtml(category.note)}</small></span></a>`).join('')}</div></section>`
+  const productsSection = hiddenSections.has('products') ? '' : `<section class="section-block catalogue-feature"><div class="section-heading"><div><p class="eyebrow">A taste of the mountains</p><h2>Featured Products</h2></div>${link('/products', 'Shop all products', 'text-link')}</div><div class="home-product-grid">${featuredProducts}</div></section>`
+  const himachalSection = hiddenSections.has('himachal') ? '' : `<section id="himachal" class="section-block himachal-section"><img src="${storefrontImage('storefront:about-mountains', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=80')}" alt="Himalayan mountain landscape" loading="lazy"><div class="himachal-intro"><p class="eyebrow">Our story</p><h2>From the Hills of Himachal</h2><p>We want to bring authentic Himachali products to every home while celebrating the traditions, flavours, and people of our mountain region.</p>${link('/our-story', 'Read Our Story', 'btn secondary')}</div></section>`
   const combosSection = hiddenSections.has('combos') ? '' : `<section class="section-block combo-section"><div class="section-heading"><div><p class="eyebrow">Make it your own</p><h2>Combos &amp; Everyday Picks</h2><p class="section-caption">Choose products and quantities from the live catalogue. No bundle discount is applied.</p></div></div><div class="combo-grid">${comboCards.map((combo) => `<article class="combo-card"><img src="${combo.image}" alt="${combo.title}" loading="lazy"><div><h3>${combo.title}</h3><p>${combo.description}</p>${link(combo.path, combo.action, 'btn secondary')}</div></article>`).join('')}</div></section>`
-  const whySection = hiddenSections.has('why') ? '' : `<section class="section-block why-section"><p class="eyebrow">The PahadiKiltu promise</p><h2>Why PahadiKiltu?</h2><div class="why-grid"><article><span aria-hidden="true">01</span><h3>Fresh quality</h3><p>Thoughtfully selected products from the current catalogue.</p></article><article><span aria-hidden="true">02</span><h3>Local roots</h3><p>We’re based in Kotkhai, Shimla, Himachal Pradesh.</p></article><article><span aria-hidden="true">03</span><h3>Simple ordering</h3><p>Choose your quantity, review the delivery charge, and order online.</p></article></div></section>`
+  const whySection = hiddenSections.has('why') ? '' : `<section class="section-block why-section"><p class="eyebrow">The PahadiKiltu promise</p><h2>Why Choose PahadiKiltu?</h2><div class="why-grid"><article><span aria-hidden="true">01</span><h3>Himachal-inspired range</h3><p>Explore products and traditions inspired by life in the mountains.</p></article><article><span aria-hidden="true">02</span><h3>Carefully selected</h3><p>Product details and availability are shown clearly before ordering.</p></article><article><span aria-hidden="true">03</span><h3>Transparent pricing</h3><p>Prices, delivery charges, and order totals are displayed at checkout.</p></article><article><span aria-hidden="true">04</span><h3>Secure ordering</h3><p>Choose Cash on Delivery or use the configured online checkout.</p></article><article><span aria-hidden="true">05</span><h3>Customer support</h3><p>Contact our team directly on WhatsApp if you need help.</p></article></div></section>`
   const reviewsSection = hiddenSections.has('reviews') ? '' : `<section class="section-block reviews-section"><p class="eyebrow">Your experience matters</p><h2>Customer Reviews</h2><p>Verified customer feedback will appear here as we collect it. We don’t publish unverified testimonials.</p></section>`
   const deliverySection = hiddenSections.has('delivery') ? '' : `<section class="section-block delivery-section"><div><p class="eyebrow">Before you order</p><h2>Delivery Information</h2><p>Delivery charge: ₹49 per order. Delivery areas and estimated timing are confirmed for your address—message us on WhatsApp before ordering if you’d like to check.</p></div><a class="btn primary" href="${whatsappLink('Hello PahadiKiltu, please confirm delivery availability and estimated timing for my area.')}" target="_blank" rel="noopener noreferrer">Check delivery on WhatsApp</a></section>`
-  return `<div class="home-layout">${heroSection}${storiesSection}${categoriesSection}${productsSection}${himachalSection}${combosSection}${whySection}${reviewsSection}${deliverySection}${customBlocks}${renderCmsPageSections('home', ['home-media-gallery'])}</div>`
+  return `<div class="home-layout">${heroSection}${categoriesSection}${productsSection}${himachalSection}${whySection}${storiesSection}${combosSection}${reviewsSection}${deliverySection}${customBlocks}${renderCmsPageSections('home', ['home-media-gallery'])}</div>`
 }
 
 function farmStoriesPage() {
@@ -517,17 +540,125 @@ function blogPage() {
 }
 
 function productsPage() {
-  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search the catalogue, filter by category or price, and choose your quantity in kilograms. Available stock updates automatically as orders are placed.</p></section><div class="catalog-mobile-toolbar"><button type="button" class="catalog-menu-toggle" aria-label="Open product menu" aria-expanded="false" aria-controls="catalog-menu"><span aria-hidden="true">☰</span> Product menu</button></div><section class="catalogue-controls" id="catalog-menu" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label></section><p class="catalog-results" id="catalog-results" aria-live="polite">${allProducts.length} products</p><section class="catalog-product-grid" id="catalog-product-grid">${allProducts.map(productCard).join('')}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div>`
+  const search = new URLSearchParams(window.location.search)
+  const selectedCategory = search.get('category') || ''
+  const initialQuery = search.get('q') || ''
+  const browseCategories = [
+    { label: 'All Products', path: '/products' },
+    { label: 'Fresh Fruits', path: '/products/fresh-fruits' },
+    { label: 'Dry Fruits', path: '/products/dried-fruits' },
+    { label: 'Grains & Pulses', path: '/products?category=grains-pulses' },
+    { label: 'Traditional Foods', path: '/products/traditional-foods' },
+    { label: 'Pahadi Clothing', path: '/products/pahadi-clothing' },
+    { label: 'Traditional Accessories', path: '/products/traditional-accessories' },
+  ]
+  const cards = [...allProducts.map(productCard), rajmaEnquiryCard()].join('')
+  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search products, filter by price and availability, and choose 500 g or 1 kg packs. Stock updates as orders are placed.</p></section><div class="catalog-mobile-toolbar"><button type="button" class="catalog-menu-toggle" aria-label="Open product filters" aria-expanded="false" aria-controls="catalog-menu"><span aria-hidden="true">☰</span> Search &amp; filters</button></div><section class="catalogue-controls" id="catalog-menu" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" value="${escapeHtml(initialQuery)}" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}" ${selectedCategory === category.slug ? 'selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}<option value="grains-pulses" ${selectedCategory === 'grains-pulses' ? 'selected' : ''}>Grains &amp; Pulses</option></select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label><label class="catalog-availability-filter"><input type="checkbox" id="product-in-stock"> In stock only</label><label>Sort by<select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label></section><div class="catalog-listing-layout"><aside class="catalog-category-sidebar" aria-label="Product categories"><h2>Shop categories</h2>${browseCategories.map((category) => link(category.path, category.label, `catalog-category-link${category.path === window.location.pathname + window.location.search ? ' is-active' : ''}`)).join('')}</aside><div class="catalog-main-results"><p class="catalog-results" id="catalog-results" aria-live="polite">${allProducts.length + 1} items</p><section class="catalog-product-grid" id="catalog-product-grid">${cards}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div></div></div>`
 }
 
 function categoryPage(slug) {
   const category = productCategories.find((entry) => entry.slug === slug)
   if (!category) return `<section class="page-card section-block"><h1>Category Not Found</h1><p>Please go back to our products page and choose a valid category.</p>${link('/products', 'Back to Products', 'btn primary')}</section>`
   const items = category.items.map((item) => ({ ...item, categorySlug: category.slug, categoryName: category.name }))
-  const products = items.length
-    ? `<section class="catalog-product-grid">${items.map(productCard).join('')}</section>`
+  const products = items.length || slug === 'traditional-pulses'
+    ? `<section class="catalog-product-grid">${items.map(productCard).join('')}${slug === 'traditional-pulses' ? rajmaEnquiryCard() : ''}</section>`
     : '<p class="catalog-empty">No products in this category yet. Please check back soon.</p>'
   return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">Category Details</p><h1>${category.name}</h1><p>${category.description}</p>${link('/products', 'Browse all products', 'text-link')}</section>${products}</div>`
+}
+
+function productDetailPage(sku) {
+  const product = allProducts.find((item) => item.sku === sku)
+  if (!product) return `<section class="page-card section-block"><h1>Product Not Found</h1><p>This product may have been removed or is no longer available.</p>${link('/products', 'Browse all products', 'btn primary')}</section>`
+  const stock = Number(product.availableQuantity) || 0
+  const unitPrice = Number(product.priceInRupees) || parsePrice(product.price)
+  const maxHalfKgPacks = Math.min(198, Math.floor(stock / 0.5))
+  const unavailable = product.isAvailable === false || stock < 0.5
+  const images = [...new Set([product.image, ...(product.galleryImages || [])].filter(Boolean))]
+  const reviews = state.productReviews[sku]
+  const reviewList = (reviews?.reviews || []).map((review) => `<article class="product-review-card"><p class="product-review-stars" aria-label="${review.rating} out of 5 stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</p><h3>${escapeHtml(review.title || 'Verified customer')}</h3><p>${escapeHtml(review.comment)}</p><small>${escapeHtml(review.displayName)} · Verified order</small></article>`).join('')
+  const relatedProducts = allProducts.filter((item) => item.categorySlug === product.categorySlug && item.sku !== sku).slice(0, 3)
+  const details = [
+    ['Origin', product.origin],
+    ['Ingredients', product.ingredients],
+    ['Nutrition', product.nutrition],
+    ['Storage', product.storageInstructions],
+    ['Shipping', product.shippingInfo || '₹49 delivery charge per order; delivery area and timing are confirmed for your address.'],
+    ['Returns', product.returnPolicy],
+  ].filter(([, value]) => value).map(([label, value]) => `<li><strong>${label}:</strong> ${escapeHtml(value)}</li>`).join('')
+  const ratingSummary = reviews?.error ? 'Reviews are temporarily unavailable' : reviews?.count ? `${reviews.average.toFixed(1)} out of 5 · ${reviews.count} verified ${reviews.count === 1 ? 'review' : 'reviews'}` : 'No approved reviews yet'
+  const reviewEmpty = reviews?.error
+    ? '<p class="catalog-empty">Reviews could not be loaded. Please try again later.</p>'
+    : '<p class="catalog-empty">No approved reviews yet. Verified customers can leave feedback below.</p>'
+  return `<div class="product-detail-layout"><section class="product-detail-main"><div class="product-detail-gallery"><img id="product-detail-image" src="${escapeHtml(images[0])}" alt="${escapeHtml(product.name)}" fetchpriority="high"><div class="product-detail-thumbnails">${images.map((image, index) => `<button type="button" data-product-image-choice="${escapeHtml(image)}" aria-label="Show product photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('')}</div></div><div class="product-detail-copy"><p class="eyebrow">${escapeHtml(product.categoryName)}</p><h1>${escapeHtml(product.name)}</h1><p class="product-detail-rating">${escapeHtml(ratingSummary)}</p><p class="product-detail-description">${escapeHtml(product.info)}</p><p class="product-detail-price">${escapeHtml(product.price)}</p><p class="product-detail-stock">${unavailable ? 'Currently unavailable' : `${formatQuantity(stock)} available`}</p><div class="product-detail-purchase" data-product-detail data-sku="${escapeHtml(product.sku)}"><label>Pack size<select data-detail-weight ${unavailable ? 'disabled' : ''}><option value="0.5">500 g — ₹${(unitPrice * 0.5).toFixed(2)}</option><option value="1" ${stock < 1 ? 'disabled' : ''}>1 kg — ₹${unitPrice.toFixed(2)}</option></select></label><label>Number of packs<input data-detail-pack-count type="number" min="1" step="1" value="1" max="${maxHalfKgPacks}" ${unavailable ? 'disabled' : ''}></label><button class="btn primary" type="button" data-add="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary" type="button" data-buy="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button><button class="btn secondary" type="button" data-wishlist="${escapeHtml(product.sku)}" aria-pressed="${state.wishlistSkus.includes(product.sku)}">${state.wishlistSkus.includes(product.sku) ? '♥ Saved to Wishlist' : '♡ Add to Wishlist'}</button><a class="btn secondary" href="${whatsappLink(`Hello PahadiKiltu, I would like to ask about ${product.name}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div>${details ? `<section class="product-detail-facts"><h2>Product details</h2><ul>${details}</ul></section>` : ''}</div></section><section class="product-reviews-section"><div class="product-section-heading"><div><p class="eyebrow">Verified customer feedback</p><h2>Ratings &amp; Reviews</h2><p>${escapeHtml(ratingSummary)}</p></div></div>${reviewList || reviewEmpty}<details class="product-review-form-details"><summary>Write a review</summary><p>Use your order number and checkout phone number to verify your purchase. Reviews appear after store approval.</p><form class="contact-form" id="product-review-form" data-review-sku="${escapeHtml(product.sku)}"><label>Display name<input name="displayName" maxlength="60" required></label><label>Order number<input name="orderId" maxlength="40" required></label><label>Checkout phone number<input name="phone" type="tel" maxlength="30" required></label><label>Rating<select name="rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Poor</option><option value="1">1 — Very poor</option></select></label><label>Review title<input name="title" maxlength="100" required></label><label>Your review<textarea name="comment" rows="4" maxlength="1000" required></textarea></label><button type="submit" class="btn primary">Submit for approval</button></form></details></section>${relatedProducts.length ? `<section class="related-products-section"><div class="product-section-heading"><div><p class="eyebrow">You may also like</p><h2>Related products</h2></div></div><div class="catalog-product-grid">${relatedProducts.map(productCard).join('')}</div></section>` : ''}</div>`
+}
+
+function wishlistPage() {
+  const savedProducts = allProducts.filter((product) => state.wishlistSkus.includes(product.sku))
+  return `<div class="products-layout"><section class="page-card section-block"><p class="eyebrow">Saved for later</p><h1>Your Wishlist</h1><p>Your wishlist is saved on this device. You can add saved items to your cart whenever you are ready.</p></section>${savedProducts.length ? `<section class="catalog-product-grid">${savedProducts.map(productCard).join('')}</section>` : `<section class="page-card section-block"><p>Your wishlist is empty.</p>${link('/products', 'Browse products', 'btn primary')}</section>`}</div>`
+}
+
+function accountPage() {
+  const orderRows = state.orderHistory.map((order) => `<article class="order-history-card"><h3>${escapeHtml(order.orderId)}</h3><p>${escapeHtml(order.createdAt || '')}</p><p>${escapeHtml(order.paymentMethod || '').toUpperCase()} · ${escapeHtml(order.fulfillmentStatus || order.status || 'processing')}</p><p class="item-price">₹${Number(order.total || 0).toFixed(2)}</p></article>`).join('')
+  const tracked = state.trackedOrder
+    ? `<article class="tracked-order-card"><h2>Order ${escapeHtml(state.trackedOrder.orderId)}</h2><p><strong>Status:</strong> ${escapeHtml(state.trackedOrder.fulfillmentStatus)}</p><p><strong>Payment:</strong> ${escapeHtml(state.trackedOrder.paymentStatus)}</p><p><strong>Placed:</strong> ${escapeHtml(state.trackedOrder.createdAt)}</p>${state.trackedOrder.trackingReference ? `<p><strong>Tracking reference:</strong> ${escapeHtml(state.trackedOrder.trackingReference)}</p>` : ''}<ul>${state.trackedOrder.items.map((item) => `<li>${escapeHtml(item.name)} — ${formatQuantity(item.quantity)}</li>`).join('')}</ul></article>`
+    : ''
+  return `<div class="account-page-layout"><section class="page-card section-block"><p class="eyebrow">My Account</p><h1>Track an order</h1><p>No customer sign-in is required. Enter the order number and the phone number used at checkout.</p><form class="contact-form" id="track-order-form"><label>Order number<input name="orderId" required maxlength="40" autocomplete="off"></label><label>Checkout phone number<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label><button type="submit" class="btn primary">Track order</button></form><p id="track-order-error" class="form-error" role="alert" hidden></p>${tracked}</section><section class="page-card section-block"><h2>Recent orders on this device</h2>${orderRows || '<p>Orders placed on this device will appear here. Use order tracking to check any order.</p>'}</section></div>`
+}
+
+async function loadProductReviews(sku) {
+  state.productReviews[sku] = { loaded: true, count: 0, average: 0, reviews: [] }
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/reviews/${encodeURIComponent(sku)}`)
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || 'Product reviews could not be loaded.')
+    state.productReviews[sku] = { ...result, loaded: true }
+    if (window.location.pathname === `/product/${encodeURIComponent(sku)}`) render()
+  } catch (error) {
+    state.productReviews[sku] = { loaded: true, error: true, count: 0, average: 0, reviews: [] }
+    console.error('Product reviews could not be loaded:', error)
+    if (window.location.pathname === `/product/${encodeURIComponent(sku)}`) render()
+  }
+}
+
+let reviewSummaryPromise
+
+function loadReviewSummaries() {
+  if (reviewSummaryPromise) return reviewSummaryPromise
+  reviewSummaryPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/reviews`)
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Product ratings could not be loaded.')
+      for (const product of allProducts) {
+        const summary = result.summaries?.[product.sku] || { count: 0, average: 0 }
+        state.productReviews[product.sku] = { ...state.productReviews[product.sku], ...summary, loaded: true }
+      }
+      if (['/', '/products', '/wishlist'].includes(window.location.pathname)) render()
+    } catch (error) {
+      console.error('Product ratings could not be loaded:', error)
+      for (const product of allProducts) {
+        state.productReviews[product.sku] = { loaded: true, error: true, count: 0, average: 0, reviews: [] }
+      }
+      if (['/', '/products', '/wishlist'].includes(window.location.pathname)) render()
+    }
+  })()
+  return reviewSummaryPromise
+}
+
+function updatePageMetadata(path) {
+  const product = path.startsWith('/product/')
+    ? allProducts.find((item) => item.sku === decodeURIComponent(path.slice('/product/'.length)))
+    : null
+  const title = product ? `${product.name} | ${state.siteContent?.brandName || 'PahadiKiltu'}` : `${path === '/products' ? 'Shop Products' : path === '/account' ? 'My Account' : state.siteContent?.brandName || 'PahadiKiltu'}`
+  const description = product?.info || 'Discover Himachali produce, traditional food and products inspired by the Himalayas at PahadiKiltu.'
+  document.title = title
+  let descriptionMeta = document.querySelector('meta[name="description"]')
+  if (!descriptionMeta) {
+    descriptionMeta = document.createElement('meta')
+    descriptionMeta.name = 'description'
+    document.head.append(descriptionMeta)
+  }
+  descriptionMeta.content = description
 }
 
 function cartPage() {
@@ -536,12 +667,12 @@ function cartPage() {
     const product = allProducts.find((entry) => entry.sku === item.sku)
     const stock = Number(product?.availableQuantity) || 0
     const unavailable = !product || product.isAvailable === false
-    return `<article class="cart-item-card"><img src="${item.image}" alt="${item.name}" loading="lazy"><div class="cart-item-content"><h3>${item.name}</h3><p>${item.categoryName}</p><p class="item-price">${item.price}</p><p>${unavailable ? 'Currently unavailable' : `${stock} kg currently available`}</p><div class="qty-controls"><button type="button" aria-label="Remove one kilogram of ${escapeHtml(item.name)}" data-decrease="${item.id}">−</button><span>${item.quantity} kg</span><button type="button" aria-label="Add one kilogram of ${escapeHtml(item.name)}" data-increase="${item.id}" ${unavailable || item.quantity >= stock ? 'disabled' : ''}>+</button></div></div><button type="button" class="remove-btn" data-remove="${item.id}">Remove</button></article>`
+    return `<article class="cart-item-card"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><div class="cart-item-content"><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.categoryName)}</p><p class="item-price">${escapeHtml(item.price)}</p><p>${unavailable ? 'Currently unavailable' : `${formatQuantity(stock)} currently available`}</p><div class="qty-controls"><button type="button" aria-label="Remove one 500 gram pack of ${escapeHtml(item.name)}" data-decrease="${escapeHtml(item.id)}">−</button><span>${formatQuantity(item.quantity)}</span><button type="button" aria-label="Add one 500 gram pack of ${escapeHtml(item.name)}" data-increase="${escapeHtml(item.id)}" ${unavailable || item.quantity + 0.5 > stock || item.quantity + 0.5 > 99 ? 'disabled' : ''}>+</button></div></div><button type="button" class="remove-btn" data-remove="${escapeHtml(item.id)}">Remove</button></article>`
   }).join('')}</div><div class="bill-breakdown"><p><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></p><p><span>Delivery charge</span><span>₹${shipping.toFixed(2)}</span></p><p><span>GST (5%)</span><span>₹${gst.toFixed(2)}</span></p><p class="cart-total"><span>Total</span><span>₹${total.toFixed(2)}</span></p><p class="delivery-estimate">Delivery timing and service area are confirmed for your address.</p></div>` : '<p>Your cart is empty. Add products to place an order.</p>'
   const history = state.orderHistory.length ? `<div class="order-history-list">${state.orderHistory.map((order) => `<article class="order-history-card"><h3>${order.orderId}</h3><p>${order.createdAt}</p><p>Customer: ${escapeHtml(order.customerName)}</p><p>Items: ${order.items?.reduce((count, item) => count + item.quantity, 0) ?? order.itemCount}</p><p>Payment: ${order.paymentMethod.toUpperCase()} — ${escapeHtml(order.status)}</p><p class="item-price">Total: ₹${order.total}</p></article>`).join('')}</div>` : '<p>No previous orders yet.</p>'
   const exceedsStock = state.cartItems.some((item) => {
     const product = allProducts.find((entry) => entry.sku === item.sku)
-    return product?.isAvailable === false || item.quantity > (Number(product?.availableQuantity) || 0)
+    return product?.isAvailable === false || item.quantity > (Number(product?.availableQuantity) || 0) || item.quantity > 99
   })
   return `<div class="products-layout"><section class="page-card section-block"><h1>Your Cart</h1>${items}</section><section class="page-card section-block"><h2>Checkout</h2><p class="checkout-delivery-note">Delivery: ₹49 per order, plus 5% GST. Choose Cash on Delivery or pay securely with UPI. UPI is provided by Razorpay; the store must configure Razorpay keys to enable it.</p><form class="contact-form" id="order-form"><label for="order-name">Full Name</label><input id="order-name" name="name" autocomplete="name" required><label for="order-phone">Phone Number</label><input id="order-phone" name="phone" type="tel" autocomplete="tel" required><label for="order-address">Delivery Address</label><textarea id="order-address" name="address" rows="4" autocomplete="street-address" required></textarea><fieldset class="payment-method-options"><legend>Payment method</legend><label><input name="paymentMethod" type="radio" value="cod" checked> Cash on Delivery</label><label><input name="paymentMethod" type="radio" value="upi"> UPI</label></fieldset><button type="submit" ${state.cartItems.length && !exceedsStock ? '' : 'disabled'}>Buy Now — COD</button></form>${exceedsStock ? '<p role="alert">Some products are unavailable or your cart quantity exceeds current stock. Update or remove products before ordering.</p>' : ''}<p class="form-success" id="order-success" hidden></p></section><section class="page-card section-block"><h2>Order History</h2>${history}</section></div>`
 }
@@ -584,7 +715,7 @@ function adminPage() {
     return `<section class="page-card section-block auth-page"><p class="eyebrow">Store management</p><h1>Admin login</h1><p>Sign in with the store admin account to manage product details and images.</p><form class="contact-form" id="admin-login-form"><label for="admin-email">Admin email</label><input id="admin-email" name="email" type="email" value="rosey232chauhan@gmail.com" autocomplete="username" required><label for="admin-password">Password</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button></form></section>`
   }
 
-  const activeTab = ['products', 'images', 'photos', 'content'].includes(state.adminTab) ? state.adminTab : 'products'
+  const activeTab = ['products', 'images', 'photos', 'orders', 'content'].includes(state.adminTab) ? state.adminTab : 'products'
   const imageType = (target) => target.startsWith('category:') ? 'category' : 'storefront'
   const storefrontImageCards = state.adminImages
     .filter((entry) => !entry.target.startsWith('product:'))
@@ -593,9 +724,11 @@ function adminPage() {
     const imageTarget = `product:${product.sku}`
     const managedImage = state.adminImages.find((entry) => entry.target === imageTarget)
     const image = managedImage?.image || product.image
-    return `<article class="admin-product-card" data-admin-product-card data-product-search="${escapeHtml(`${product.name} ${product.categoryName}`.toLowerCase())}" data-product-category="${escapeHtml(product.categorySlug)}"><div class="admin-product-preview"><img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" loading="lazy"><span>${product.isAvailable ? 'Available' : 'Currently unavailable'}</span></div><div class="admin-product-editor"><p class="admin-card-eyebrow">${escapeHtml(product.categoryName)}</p><h3>${escapeHtml(product.name)}</h3><form class="contact-form admin-product-form" data-admin-product-form data-sku="${escapeHtml(product.sku)}"><label>Product name<input name="name" value="${escapeHtml(product.name)}" maxlength="100" required></label><label>Description<textarea name="info" rows="3" maxlength="500" required>${escapeHtml(product.info)}</textarea></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" value="${product.priceInRupees}" required></label><label class="admin-product-availability"><input name="isAvailable" type="checkbox" ${product.isAvailable ? 'checked' : ''}><span>Available for orders</span></label><button type="submit" class="btn primary">Save product changes</button></form><form class="admin-image-upload-form" data-admin-image-form data-target="${escapeHtml(imageTarget)}"><label class="admin-file-label">Change product photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn secondary">Upload photo</button></form>${managedImage?.customized ? `<button type="button" class="remove-btn" data-admin-image-delete="${escapeHtml(imageTarget)}">Restore default photo</button>` : ''}<button type="button" class="remove-btn admin-product-remove" data-admin-product-delete="${escapeHtml(product.sku)}">Remove product</button></div></article>`
+    return `<article class="admin-product-card" data-admin-product-card data-product-search="${escapeHtml(`${product.name} ${product.categoryName}`.toLowerCase())}" data-product-category="${escapeHtml(product.categorySlug)}"><div class="admin-product-preview"><img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" loading="lazy"><span>${product.isAvailable ? 'Available' : 'Currently unavailable'}</span></div><div class="admin-product-editor"><p class="admin-card-eyebrow">${escapeHtml(product.categoryName)}</p><h3>${escapeHtml(product.name)}</h3><form class="contact-form admin-product-form" data-admin-product-form data-sku="${escapeHtml(product.sku)}"><label>Product name<input name="name" value="${escapeHtml(product.name)}" maxlength="100" required></label><label>Description<textarea name="info" rows="3" maxlength="500" required>${escapeHtml(product.info)}</textarea></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" value="${product.priceInRupees}" required></label><details class="admin-product-details"><summary>Origin, ingredients and product info</summary><div class="admin-content-grid"><label>Origin (only if verified)<input name="origin" value="${escapeHtml(product.origin || '')}" maxlength="120"></label><label class="admin-content-full">Ingredients<textarea name="ingredients" rows="2" maxlength="1000">${escapeHtml(product.ingredients || '')}</textarea></label><label class="admin-content-full">Nutrition<textarea name="nutrition" rows="2" maxlength="1000">${escapeHtml(product.nutrition || '')}</textarea></label><label>Storage instructions<input name="storageInstructions" value="${escapeHtml(product.storageInstructions || '')}" maxlength="500"></label><label>Shipping information<input name="shippingInfo" value="${escapeHtml(product.shippingInfo || '')}" maxlength="500"></label><label>Return/refund policy<input name="returnPolicy" value="${escapeHtml(product.returnPolicy || '')}" maxlength="500"></label><label class="admin-content-full">Additional product image URLs (one HTTPS URL per line, up to 8)<textarea name="galleryImages" rows="3" maxlength="16000">${escapeHtml((product.galleryImages || []).join('\n'))}</textarea></label></div></details><label class="admin-product-availability"><input name="isAvailable" type="checkbox" ${product.isAvailable ? 'checked' : ''}><span>Available for orders</span></label><button type="submit" class="btn primary">Save product changes</button></form><form class="admin-image-upload-form" data-admin-image-form data-target="${escapeHtml(imageTarget)}"><label class="admin-file-label">Change product photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn secondary">Upload photo</button></form>${managedImage?.customized ? `<button type="button" class="remove-btn" data-admin-image-delete="${escapeHtml(imageTarget)}">Restore default photo</button>` : ''}<button type="button" class="remove-btn admin-product-remove" data-admin-product-delete="${escapeHtml(product.sku)}">Remove product</button></div></article>`
   }).join('')
   const photoStoryCards = state.adminPhotoStories.map((story) => `<article class="admin-image-card"><img src="${escapeHtml(story.image)}" alt="${escapeHtml(story.title)}" loading="lazy"><div><h3>${escapeHtml(story.title)}</h3><p>${escapeHtml(story.label)}</p><button type="button" class="remove-btn" data-admin-photo-delete="${escapeHtml(story.id)}">Remove photo story</button></div></article>`).join('')
+  const orderCards = state.adminOrders.map((order) => `<article class="admin-order-card"><div><p class="admin-card-eyebrow">${escapeHtml(order.createdAt || '')}</p><h3>${escapeHtml(order.orderId)} · ${escapeHtml(order.customerName)}</h3><p>${escapeHtml(order.phone)} · ${escapeHtml(order.address)}</p><p>${order.items.map((item) => `${escapeHtml(item.name)} (${formatQuantity(item.quantity)})`).join(', ')}</p><p>${escapeHtml(order.paymentStatus)} · ₹${Number(order.total || 0).toFixed(2)}</p></div><form class="admin-order-form" data-admin-order-form data-order-id="${escapeHtml(order.orderId)}"><label>Fulfillment status<select name="fulfillmentStatus">${['processing', 'packed', 'shipped', 'delivered'].map((status) => `<option value="${status}" ${status === order.fulfillmentStatus ? 'selected' : ''}>${status.replace(/^./, (letter) => letter.toUpperCase())}</option>`).join('')}</select></label><label>Tracking reference<input name="trackingReference" value="${escapeHtml(order.trackingReference)}" maxlength="100" placeholder="Optional"></label><button type="submit" class="btn secondary">Save status</button></form></article>`).join('')
+  const reviewCards = state.adminReviews.map((review) => `<article class="admin-review-card"><p class="admin-card-eyebrow">${escapeHtml(review.sku)} · ${escapeHtml(review.orderId)}</p><h3>${escapeHtml(review.title)} · ${review.rating}/5</h3><p>${escapeHtml(review.comment)}</p><p>By ${escapeHtml(review.displayName)} · ${escapeHtml(review.createdAt)}</p><div class="admin-blog-story-actions"><button type="button" class="btn primary" data-admin-review-id="${escapeHtml(review.id)}" data-admin-review-approved="true">Approve</button><button type="button" class="remove-btn" data-admin-review-id="${escapeHtml(review.id)}" data-admin-review-approved="false">Reject</button></div></article>`).join('')
   const content = state.adminContent
   const storyContent = content?.story || defaultStoryContent
   const storyParagraphText = (field) => escapeHtml((storyContent[field] || []).join('\n'))
@@ -618,7 +751,7 @@ function adminPage() {
     .replace('<h3>Contact page</h3>', `${aboutHighlightsEditor}${adminPageSectionsEditor('about', content)}</details>${storyEditor}${blogEditor}${farmEditor}<details class="admin-page-editor"><summary>Contact page</summary><h4>Contact information</h4>`)
     .replace('<h3>Homepage sections</h3>', `${adminPageSectionsEditor('contact', content)}</details><details class="admin-page-editor"><summary>Home page layout</summary><h4>Homepage section visibility</h4>`)
     .replace('<button type="submit" class="btn primary">Save website content</button>', '</details><button type="submit" class="btn primary">Save website content</button>')
-  return `<div class="admin-layout"><section class="page-card section-block admin-welcome"><p class="eyebrow">Your store dashboard</p><h1>What would you like to update?</h1><p>Choose a section below. Your changes save to the store and appear on the website after saving.</p><div class="admin-summary"><span><strong>${state.adminProducts.length}</strong> products</span><span><strong>${state.adminImages.filter((imageEntry) => imageEntry.customized).length}</strong> custom images</span><span><strong>${state.adminPhotoStories.length}</strong> extra homepage photos</span></div></section><nav class="admin-tabs" aria-label="Store management sections">${[['products', 'Products & prices'], ['images', 'Website photos'], ['photos', 'Homepage gallery'], ['content', 'Website content']].map(([tab, label]) => `<button type="button" class="admin-tab${activeTab === tab ? ' is-active' : ''}" data-admin-tab="${tab}" aria-selected="${activeTab === tab}">${label}</button>`).join('')}</nav><section class="page-card section-block admin-panel" data-admin-panel="products" ${activeTab !== 'products' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Products & prices</h2><p>Find a product, change its details or price, and save. Prices are per kilogram.</p></div><span class="admin-count">${state.adminProducts.length} products</span></div><form class="admin-create-product" id="admin-product-create-form"><h3>Add a product</h3><div class="admin-product-create-grid"><label>Product name<input name="name" maxlength="100" placeholder="For example, Himachali Rajma" required></label><label>Category<select name="categorySlug" required>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" placeholder="0.00" required></label><label class="admin-product-create-description">Short description<textarea name="info" rows="2" maxlength="500" placeholder="A short description customers will see." required></textarea></label></div><p>After adding, you can upload a product photo below its card.</p><button type="submit" class="btn primary">Add product</button></form><div class="admin-filters"><label>Find a product<input type="search" id="admin-product-search" placeholder="Search by name" autocomplete="off"></label><label>Category<select id="admin-product-category"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label></div><div class="admin-product-grid">${productCards}</div><p class="admin-no-results" id="admin-product-empty" hidden>No products match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="images" ${activeTab !== 'images' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Website photos</h2><p>Select a new photo next to the place you want to update. You can restore the original anytime.</p></div><span class="admin-count">${storefrontImageCards ? state.adminImages.filter((imageEntry) => !imageEntry.target.startsWith('product:')).length : 0} image spots</span></div><div class="admin-filters"><label>Find a photo spot<input type="search" id="admin-image-search" placeholder="Search images" autocomplete="off"></label><label>Show<select id="admin-image-type"><option value="">All photo spots</option><option value="category">Category photos</option><option value="storefront">Other website photos</option></select></label></div><div class="admin-image-grid">${storefrontImageCards}</div><p class="admin-no-results" id="admin-image-empty" hidden>No photo spots match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="photos" ${activeTab !== 'photos' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Homepage gallery</h2><p>Add or remove extra photos shown in the “Fresh from the hills” section.</p></div><span class="admin-count">${state.adminPhotoStories.length} extra photos</span></div><form class="contact-form admin-photo-story-form" id="admin-photo-story-form"><label for="admin-photo-title">Photo title</label><input id="admin-photo-title" name="title" maxlength="120" placeholder="Example: Fresh apples from the orchard" required><label for="admin-photo-label">Small label<input id="admin-photo-label" name="label" maxlength="60" placeholder="Example: Apple harvest" required></label><label for="admin-photo-description">Short description (optional)<textarea id="admin-photo-description" name="description" rows="2" maxlength="240" placeholder="Tell customers a little about this photo."></textarea></label><label for="admin-photo-file">Choose a photo (JPEG, PNG, WebP or GIF; up to 2 MB)<input id="admin-photo-file" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn primary">Add photo to homepage</button></form><div class="admin-image-grid">${photoStoryCards || '  <p class="admin-empty-note">No extra homepage photos yet. Add one using the form above.</p>'}</div></section>${editableContentPanel}</div>`
+  return `<div class="admin-layout"><section class="page-card section-block admin-welcome"><p class="eyebrow">Your store dashboard</p><h1>What would you like to update?</h1><p>Choose a section below. Your changes save to the store and appear on the website after saving.</p><div class="admin-summary"><span><strong>${state.adminProducts.length}</strong> products</span><span><strong>${state.adminImages.filter((imageEntry) => imageEntry.customized).length}</strong> custom images</span><span><strong>${state.adminPhotoStories.length}</strong> extra homepage photos</span></div></section><nav class="admin-tabs" aria-label="Store management sections">${[['products', 'Products & prices'], ['images', 'Website photos'], ['photos', 'Homepage gallery'], ['orders', 'Orders & reviews'], ['content', 'Website content']].map(([tab, label]) => `<button type="button" class="admin-tab${activeTab === tab ? ' is-active' : ''}" data-admin-tab="${tab}" aria-selected="${activeTab === tab}">${label}</button>`).join('')}</nav><section class="page-card section-block admin-panel" data-admin-panel="products" ${activeTab !== 'products' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Products & prices</h2><p>Find a product, change its details or price, and save. Prices are per kilogram.</p></div><span class="admin-count">${state.adminProducts.length} products</span></div><form class="admin-create-product" id="admin-product-create-form"><h3>Add a product</h3><div class="admin-product-create-grid"><label>Product name<input name="name" maxlength="100" placeholder="For example, Himachali Rajma" required></label><label>Category<select name="categorySlug" required>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" placeholder="0.00" required></label><label class="admin-product-create-description">Short description<textarea name="info" rows="2" maxlength="500" placeholder="A short description customers will see." required></textarea></label></div><details class="admin-product-details"><summary>Optional product details</summary><div class="admin-content-grid"><label>Origin (only if verified)<input name="origin" maxlength="120"></label><label class="admin-content-full">Ingredients<textarea name="ingredients" rows="2" maxlength="1000"></textarea></label><label class="admin-content-full">Nutrition<textarea name="nutrition" rows="2" maxlength="1000"></textarea></label><label>Storage instructions<input name="storageInstructions" maxlength="500"></label><label>Shipping information<input name="shippingInfo" maxlength="500"></label><label>Return/refund policy<input name="returnPolicy" maxlength="500"></label><label class="admin-content-full">Additional product image URLs (one HTTPS URL per line, up to 8)<textarea name="galleryImages" rows="3" maxlength="16000"></textarea></label></div></details><p>After adding, you can upload a product photo below its card.</p><button type="submit" class="btn primary">Add product</button></form><div class="admin-filters"><label>Find a product<input type="search" id="admin-product-search" placeholder="Search by name" autocomplete="off"></label><label>Category<select id="admin-product-category"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label></div><div class="admin-product-grid">${productCards}</div><p class="admin-no-results" id="admin-product-empty" hidden>No products match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="images" ${activeTab !== 'images' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Website photos</h2><p>Select a new photo next to the place you want to update. You can restore the original anytime.</p></div><span class="admin-count">${storefrontImageCards ? state.adminImages.filter((imageEntry) => !imageEntry.target.startsWith('product:')).length : 0} image spots</span></div><div class="admin-filters"><label>Find a photo spot<input type="search" id="admin-image-search" placeholder="Search images" autocomplete="off"></label><label>Show<select id="admin-image-type"><option value="">All photo spots</option><option value="category">Category photos</option><option value="storefront">Other website photos</option></select></label></div><div class="admin-image-grid">${storefrontImageCards}</div><p class="admin-no-results" id="admin-image-empty" hidden>No photo spots match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="photos" ${activeTab !== 'photos' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Homepage gallery</h2><p>Add or remove extra photos shown in the “Fresh from the hills” section.</p></div><span class="admin-count">${state.adminPhotoStories.length} extra photos</span></div><form class="contact-form admin-photo-story-form" id="admin-photo-story-form"><label for="admin-photo-title">Photo title</label><input id="admin-photo-title" name="title" maxlength="120" placeholder="Example: Fresh apples from the orchard" required><label for="admin-photo-label">Small label<input id="admin-photo-label" name="label" maxlength="60" placeholder="Example: Apple harvest" required></label><label for="admin-photo-description">Short description (optional)<textarea id="admin-photo-description" name="description" rows="2" maxlength="240" placeholder="Tell customers a little about this photo."></textarea></label><label for="admin-photo-file">Choose a photo (JPEG, PNG, WebP or GIF; up to 2 MB)<input id="admin-photo-file" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn primary">Add photo to homepage</button></form><div class="admin-image-grid">${photoStoryCards || '  <p class="admin-empty-note">No extra homepage photos yet. Add one using the form above.</p>'}</div></section><section class="page-card section-block admin-panel" data-admin-panel="orders" ${activeTab !== 'orders' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Order fulfillment</h2><p>Update order progress and add a carrier tracking reference for customers.</p></div><span class="admin-count">${state.adminOrders.length} orders</span></div><div class="admin-orders-list">${orderCards || '<p class="admin-empty-note">No orders have been placed yet.</p>'}</div><h2>Pending product reviews</h2><p>Approve only reviews that meet store guidelines. Approved reviews appear on product pages.</p><div class="admin-reviews-list">${reviewCards || '<p class="admin-empty-note">No reviews are waiting for approval.</p>'}</div></section>${editableContentPanel}</div>`
 }
 
 function pageContent(path) {
@@ -629,7 +762,10 @@ function pageContent(path) {
   if (path === '/farm') return farmStoriesPage()
   if (path === '/products') return productsPage()
   if (path.startsWith('/products/')) return categoryPage(path.split('/')[2])
+  if (path.startsWith('/product/')) return productDetailPage(decodeURIComponent(path.slice('/product/'.length)))
   if (path === '/cart') return cartPage()
+  if (path === '/wishlist') return wishlistPage()
+  if (path === '/account') return accountPage()
   if (path === '/contact-us') return contactPage()
   if (path === '/admin') return adminPage()
   return homePage()
@@ -643,8 +779,13 @@ function render() {
   const footerText = state.siteContent?.footerText || 'Freshness Delivered Daily.'
   root.innerHTML = `<div class="site-shell">${header()}<main class="site-main">${pageContent(path)}</main><footer class="site-footer"><p>© ${new Date().getFullYear()} ${escapeHtml(brandName)}. ${escapeHtml(footerText)}</p></footer></div><a class="floating-whatsapp" href="${whatsappLink(state.siteContent?.whatsappDefaultMessage || 'Hello PahadiKiltu, I have a question about an order.')}" target="_blank" rel="noopener noreferrer" aria-label="Contact ${escapeHtml(brandName)} on WhatsApp">WhatsApp</a><div id="toast-container" aria-live="polite"></div>`
   if (path === '/admin') addAdminStockFields()
+  updatePageMetadata(path)
   const search = document.querySelector('#product-search')
   if (search) applyCatalogFilters()
+  if (path.startsWith('/product/')) {
+    const sku = decodeURIComponent(path.slice('/product/'.length))
+    if (!state.productReviews[sku]?.loaded) void loadProductReviews(sku)
+  }
   mediaObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const card = entry.target
@@ -679,7 +820,7 @@ function render() {
 
 function addAdminStockFields() {
   const createGrid = document.querySelector('#admin-product-create-form .admin-product-create-grid')
-  createGrid?.insertAdjacentHTML('beforeend', '<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="1" value="0" required></label>')
+  createGrid?.insertAdjacentHTML('beforeend', '<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="0" required></label>')
 
   for (const form of document.querySelectorAll('[data-admin-product-form]')) {
     const product = state.adminProducts.find((item) => item.sku === form.dataset.sku)
@@ -687,33 +828,41 @@ function addAdminStockFields() {
     if (!product || !availability) continue
     const stock = Number(product.availableQuantity) || 0
     const stockSummary = form.closest('.admin-product-card')?.querySelector('.admin-product-preview > span')
-    if (stockSummary) stockSummary.textContent = product.isAvailable && stock > 0 ? `${stock} kg in stock` : 'Out of stock'
-    availability.insertAdjacentHTML('beforebegin', `<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="1" value="${stock}" required></label>`)
+    if (stockSummary) stockSummary.textContent = product.isAvailable && stock > 0 ? `${formatQuantity(stock)} in stock` : 'Out of stock'
+    availability.insertAdjacentHTML('beforebegin', `<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="${stock}" required></label>`)
   }
 }
 
 async function loadAdminImages() {
   try {
     const headers = { Authorization: `Bearer ${state.admin.token}` }
-    const [imagesResponse, productsResponse, photoStoriesResponse, contentResponse] = await Promise.all([
+    const [imagesResponse, productsResponse, photoStoriesResponse, contentResponse, ordersResponse, reviewsResponse] = await Promise.all([
       fetch(`${API_BASE_URL}/api/admin/images`, { headers }),
       fetch(`${API_BASE_URL}/api/admin/products`, { headers }),
       fetch(`${API_BASE_URL}/api/admin/photo-stories`, { headers }),
       fetch(`${API_BASE_URL}/api/admin/content`, { headers }),
+      fetch(`${API_BASE_URL}/api/admin/orders`, { headers }),
+      fetch(`${API_BASE_URL}/api/admin/reviews`, { headers }),
     ])
-    const [imagesResult, productsResult, photoStoriesResult, contentResult] = await Promise.all([
+    const [imagesResult, productsResult, photoStoriesResult, contentResult, ordersResult, reviewsResult] = await Promise.all([
       imagesResponse.json().catch(() => ({})),
       productsResponse.json().catch(() => ({})),
       photoStoriesResponse.json().catch(() => ({})),
       contentResponse.json().catch(() => ({})),
+      ordersResponse.json().catch(() => ({})),
+      reviewsResponse.json().catch(() => ({})),
     ])
     if (!imagesResponse.ok) throw new Error(imagesResult.error || 'Images could not be loaded.')
     if (!productsResponse.ok) throw new Error(productsResult.error || 'Products could not be loaded.')
     if (!photoStoriesResponse.ok) throw new Error(photoStoriesResult.error || 'Photo stories could not be loaded.')
     if (!contentResponse.ok) throw new Error(contentResult.error || 'Website content could not be loaded.')
+    if (!ordersResponse.ok) throw new Error(ordersResult.error || 'Orders could not be loaded.')
+    if (!reviewsResponse.ok) throw new Error(reviewsResult.error || 'Reviews could not be loaded.')
     state.adminImages = imagesResult.images
     state.adminProducts = productsResult.products
     state.adminPhotoStories = photoStoriesResult.stories
+    state.adminOrders = ordersResult.orders
+    state.adminReviews = reviewsResult.reviews
     state.adminContent = contentResult.content
     state.adminImagesLoaded = true
     if (window.location.pathname === '/admin') render()
@@ -740,7 +889,12 @@ function addToCart(reference, replace = false, quantity = 1) {
   const found = findItem(reference)
   if (!found?.item) return false
   const stock = Number(found.item.availableQuantity) || 0
-  const selectedQuantity = Math.max(1, Math.min(99, Number(quantity) || 1))
+  const requestedQuantity = Number(quantity)
+  if (!Number.isFinite(requestedQuantity) || requestedQuantity < 0.5 || requestedQuantity > 99 || !Number.isInteger(requestedQuantity * 2)) {
+    showToast('Choose a valid quantity in 500 g increments.', 'error')
+    return false
+  }
+  const selectedQuantity = requestedQuantity
   const existingQuantity = replace ? 0 : (state.cartItems.find((item) => item.id === reference)?.quantity || 0)
   if (found.item.isAvailable === false || existingQuantity + selectedQuantity > stock) {
     const message = found.item.isAvailable === false
@@ -761,9 +915,51 @@ function addToCart(reference, replace = false, quantity = 1) {
   return true
 }
 
+function selectedProductQuantity(button) {
+  const details = button.closest('[data-product-detail]')
+  if (details) {
+    const packSize = Number(details.querySelector('[data-detail-weight]')?.value || 0.5)
+    const packCount = Number(details.querySelector('[data-detail-pack-count]')?.value || 1)
+    return packSize * packCount
+  }
+  return Number(button.closest('[data-product-card]')?.querySelector('[data-product-quantity]')?.value || 1)
+}
+
+function productDetailsFromForm(formData) {
+  return {
+    origin: String(formData.get('origin') || '').trim(),
+    ingredients: String(formData.get('ingredients') || '').trim(),
+    nutrition: String(formData.get('nutrition') || '').trim(),
+    storageInstructions: String(formData.get('storageInstructions') || '').trim(),
+    shippingInfo: String(formData.get('shippingInfo') || '').trim(),
+    returnPolicy: String(formData.get('returnPolicy') || '').trim(),
+    galleryImages: String(formData.get('galleryImages') || '').split(/\r?\n/).map((url) => url.trim()).filter(Boolean),
+  }
+}
+
 function navigate(path) {
   window.history.pushState({}, '', path)
   render()
+}
+
+async function moderateAdminReview(button) {
+  button.disabled = true
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/admin/reviews/${encodeURIComponent(button.dataset.adminReviewId)}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${state.admin.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approved: button.dataset.adminReviewApproved === 'true' }),
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || 'Review could not be updated.')
+    state.adminImagesLoaded = false
+    await loadAdminImages()
+    showToast(button.dataset.adminReviewApproved === 'true' ? 'Review approved' : 'Review rejected')
+  } catch (error) {
+    showToast(error.message || 'Review could not be updated.', 'error')
+  } finally {
+    button.disabled = false
+  }
 }
 
 document.addEventListener('click', (event) => {
@@ -796,6 +992,11 @@ document.addEventListener('click', (event) => {
   if (adminTab) {
     state.adminTab = adminTab.dataset.adminTab
     render()
+    return
+  }
+  const reviewModeration = event.target.closest('[data-admin-review-id]')
+  if (reviewModeration) {
+    void moderateAdminReview(reviewModeration)
     return
   }
   if (event.target.closest('#admin-add-navigation')) {
@@ -933,6 +1134,8 @@ document.addEventListener('click', (event) => {
     state.admin = null
     state.adminImages = []
     state.adminProducts = []
+    state.adminOrders = []
+    state.adminReviews = []
     state.adminPhotoStories = []
     state.adminContent = null
     state.adminImagesLoaded = false
@@ -941,8 +1144,35 @@ document.addEventListener('click', (event) => {
     showToast('Admin logged out')
     return
   }
+  const wishlistToggle = event.target.closest('[data-wishlist]')
+  if (wishlistToggle) {
+    const sku = wishlistToggle.dataset.wishlist
+    state.wishlistSkus = state.wishlistSkus.includes(sku)
+      ? state.wishlistSkus.filter((item) => item !== sku)
+      : [...state.wishlistSkus, sku]
+    saveState()
+    render()
+    showToast(state.wishlistSkus.includes(sku) ? 'Added to wishlist' : 'Removed from wishlist')
+    return
+  }
+  const imageChoice = event.target.closest('[data-product-image-choice]')
+  if (imageChoice) {
+    const mainImage = document.querySelector('#product-detail-image')
+    if (mainImage) mainImage.src = imageChoice.dataset.productImageChoice
+    return
+  }
   const route = event.target.closest('[data-route]')
   if (route) { event.preventDefault(); const label = route.textContent.trim(); navigate(route.getAttribute('href')); showToast(`Opening ${label}`); return }
+  const add = event.target.closest('[data-add]')
+  if (add) {
+    if (addToCart(add.dataset.add, false, selectedProductQuantity(add))) markClicked(add, 'Added to cart')
+    return
+  }
+  const buy = event.target.closest('[data-buy]')
+  if (buy) {
+    if (addToCart(buy.dataset.buy, true, selectedProductQuantity(buy))) markClicked(buy, 'Opening checkout')
+    return
+  }
   const farmFilter = event.target.closest('[data-farm-filter]')
   if (farmFilter) {
     const selectedFilter = farmFilter.dataset.farmFilter
@@ -956,31 +1186,29 @@ document.addEventListener('click', (event) => {
     document.querySelector('#farm-result-count').textContent = `${visibleCount} ${visibleCount === 1 ? 'story' : 'stories'}`
     return
   }
-  const add = event.target.closest('[data-add]')
-  if (add) {
-    const quantity = add.closest('[data-product-card]')?.querySelector('[data-product-quantity]')?.value || 1
-    if (addToCart(add.dataset.add, false, quantity)) markClicked(add, 'Added to cart')
-    return
-  }
-  const buy = event.target.closest('[data-buy]')
-  if (buy) { if (addToCart(buy.dataset.buy, true)) markClicked(buy, 'Opening checkout'); return }
   const increase = event.target.closest('[data-increase]')
   if (increase) {
     const item = state.cartItems.find((entry) => entry.id === increase.dataset.increase)
     const product = allProducts.find((entry) => entry.sku === item?.sku)
     const stock = Number(product?.availableQuantity) || 0
-    if (!item || product?.isAvailable === false || item.quantity >= stock) {
+    if (!item || product?.isAvailable === false || item.quantity + 0.5 > stock || item.quantity + 0.5 > 99) {
       showToast(product?.isAvailable === false ? 'This product is currently unavailable.' : `Only ${stock} kg of this product are available.`, 'error')
       return
     }
-    state.cartItems = state.cartItems.map((entry) => entry.id === increase.dataset.increase ? { ...entry, quantity: entry.quantity + 1 } : entry)
+    state.cartItems = state.cartItems.map((entry) => entry.id === increase.dataset.increase ? { ...entry, quantity: entry.quantity + 0.5 } : entry)
     saveState()
     render()
     showToast('Quantity increased')
     return
   }
   const decrease = event.target.closest('[data-decrease]')
-  if (decrease) { state.cartItems = state.cartItems.map((item) => item.id === decrease.dataset.decrease ? { ...item, quantity: item.quantity - 1 } : item).filter((item) => item.quantity > 0); saveState(); render(); showToast('Quantity decreased'); return }
+  if (decrease) {
+    state.cartItems = state.cartItems.map((item) => item.id === decrease.dataset.decrease ? { ...item, quantity: item.quantity - 0.5 } : item).filter((item) => item.quantity > 0)
+    saveState()
+    render()
+    showToast('Quantity decreased')
+    return
+  }
   const remove = event.target.closest('[data-remove]')
   if (remove) { state.cartItems = state.cartItems.filter((item) => item.id !== remove.dataset.remove); saveState(); render(); showToast('Item removed'); return }
   const removeNavigation = event.target.closest('[data-remove-nav]')
@@ -1037,13 +1265,33 @@ function applyCatalogFilters() {
   const minimum = Number(document.querySelector('#product-min-price')?.value) || 0
   const maximumInput = document.querySelector('#product-max-price')?.value
   const maximum = maximumInput === '' || maximumInput == null ? Infinity : Number(maximumInput)
-  const cards = [...document.querySelectorAll('[data-product-card]')]
+  const inStockOnly = document.querySelector('#product-in-stock')?.checked || false
+  const sortBy = document.querySelector('#product-sort')?.value || 'featured'
+  const grid = document.querySelector('#catalog-product-grid')
+  const cards = [...(grid?.querySelectorAll('[data-product-card]') || [])]
+  cards.sort((left, right) => {
+    if (sortBy === 'price-low' || sortBy === 'price-high') {
+      const leftEnquiry = left.dataset.price === 'enquiry'
+      const rightEnquiry = right.dataset.price === 'enquiry'
+      if (leftEnquiry !== rightEnquiry) return leftEnquiry ? 1 : -1
+      const difference = Number(left.dataset.price) - Number(right.dataset.price)
+      return (sortBy === 'price-high' ? -difference : difference) || Number(left.dataset.order) - Number(right.dataset.order)
+    }
+    if (sortBy === 'name') return left.dataset.name.localeCompare(right.dataset.name)
+    return Number(left.dataset.order) - Number(right.dataset.order)
+  })
+  if (grid) grid.append(...cards)
   let visibleCount = 0
   cards.forEach((card) => {
+    const categoryMatches = !category
+      || (category === 'grains-pulses' ? ['grains', 'traditional-pulses'].includes(card.dataset.category) : card.dataset.category === category)
+    const priceMatches = card.dataset.price === 'enquiry'
+      ? minimum === 0 && (maximumInput === '' || maximumInput == null)
+      : Number(card.dataset.price) >= minimum && Number(card.dataset.price) <= maximum
     const visible = card.dataset.name.includes(searchTerm)
-      && (!category || card.dataset.category === category)
-      && Number(card.dataset.price) >= minimum
-      && Number(card.dataset.price) <= maximum
+      && categoryMatches
+      && priceMatches
+      && (!inStockOnly || Number(card.dataset.stock) >= 0.5)
     card.hidden = !visible
     if (visible) visibleCount += 1
   })
@@ -1076,7 +1324,18 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('[data-page-media-upload]') && event.target.files?.[0]) {
     void uploadPageMedia(event.target, event.target.files[0])
   }
-  if (event.target.matches('#product-category-filter')) applyCatalogFilters()
+  if (event.target.matches('#product-category-filter, #product-in-stock, #product-sort')) applyCatalogFilters()
+  if (event.target.matches('[data-detail-weight]')) {
+    const purchase = event.target.closest('[data-product-detail]')
+    const count = purchase?.querySelector('[data-detail-pack-count]')
+    if (count) {
+      const product = allProducts.find((item) => item.sku === purchase.dataset.sku)
+      const packSize = Number(event.target.value)
+      const max = Math.min(Math.floor(99 / packSize), Math.floor((Number(product?.availableQuantity) || 0) / packSize))
+      count.max = String(max)
+      if (Number(count.value) > max) count.value = String(Math.max(1, max))
+    }
+  }
   if (event.target.matches('#admin-product-category')) applyAdminProductFilters()
   if (event.target.matches('#admin-image-type')) applyAdminImageFilters()
   if (event.target.matches('#order-form [name="paymentMethod"]')) {
@@ -1116,6 +1375,84 @@ function applyAdminImageFilters() {
 }
 
 document.addEventListener('submit', async (event) => {
+  if (event.target.id === 'header-search-form') {
+    event.preventDefault()
+    const query = new FormData(event.target).get('query')?.toString().trim() || ''
+    navigate(query ? `/products?q=${encodeURIComponent(query)}` : '/products')
+    return
+  }
+  if (event.target.id === 'track-order-form') {
+    event.preventDefault()
+    const formData = new FormData(event.target)
+    const errorElement = document.querySelector('#track-order-error')
+    const submitButton = event.target.querySelector('button[type="submit"]')
+    submitButton.disabled = true
+    errorElement.hidden = true
+    try {
+      const url = new URL(`${API_BASE_URL}/api/orders/${encodeURIComponent(String(formData.get('orderId')).trim())}`, window.location.origin)
+      url.searchParams.set('phone', String(formData.get('phone')).trim())
+      const response = await fetch(url)
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Order could not be found.')
+      state.trackedOrder = result.order
+      render()
+    } catch (error) {
+      errorElement.textContent = error.message || 'Order could not be found.'
+      errorElement.hidden = false
+    } finally {
+      if (submitButton.isConnected) submitButton.disabled = false
+    }
+    return
+  }
+  if (event.target.id === 'product-review-form') {
+    event.preventDefault()
+    const form = event.target
+    const submitButton = form.querySelector('button[type="submit"]')
+    submitButton.disabled = true
+    try {
+      const review = Object.fromEntries(new FormData(form))
+      const response = await fetch(`${API_BASE_URL}/api/reviews`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...review, sku: form.dataset.reviewSku }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Review could not be submitted.')
+      form.reset()
+      showToast(result.message || 'Review submitted for approval')
+    } catch (error) {
+      showToast(error.message || 'Review could not be submitted.', 'error')
+    } finally {
+      submitButton.disabled = false
+    }
+    return
+  }
+  if (event.target.matches('[data-admin-order-form]')) {
+    event.preventDefault()
+    const form = event.target
+    const submitButton = form.querySelector('button[type="submit"]')
+    submitButton.disabled = true
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/orders/${encodeURIComponent(form.dataset.orderId)}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${state.admin.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fulfillmentStatus: form.elements.fulfillmentStatus.value,
+          trackingReference: form.elements.trackingReference.value.trim(),
+        }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Order status could not be saved.')
+      state.adminImagesLoaded = false
+      await loadAdminImages()
+      showToast('Order status saved')
+    } catch (error) {
+      showToast(error.message || 'Order status could not be saved.', 'error')
+    } finally {
+      submitButton.disabled = false
+    }
+    return
+  }
   if (event.target.id === 'admin-login-form') {
     event.preventDefault()
     const formData = Object.fromEntries(new FormData(event.target))
@@ -1367,6 +1704,7 @@ document.addEventListener('submit', async (event) => {
           priceInRupees: Number(formData.get('priceInRupees')),
           categorySlug: formData.get('categorySlug'),
           availableQuantity: Number(formData.get('availableQuantity')),
+          ...productDetailsFromForm(formData),
         }),
       })
       const result = await response.json().catch(() => ({}))
@@ -1402,6 +1740,7 @@ document.addEventListener('submit', async (event) => {
           priceInRupees: Number(formData.get('priceInRupees')),
           isAvailable: formData.has('isAvailable'),
           availableQuantity: Number(formData.get('availableQuantity')),
+          ...productDetailsFromForm(formData),
         }),
       })
       const result = await response.json().catch(() => ({}))

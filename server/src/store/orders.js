@@ -86,6 +86,11 @@ export async function getOrderById(orderId) {
   return orders.find((entry) => entry.orderId === orderId) ?? null
 }
 
+export async function listOrders(limit = 100) {
+  const orders = await readJson(ordersFile, [], 'pahaditokri-orders', 'orders')
+  return orders.slice(0, Math.max(1, Math.min(500, Number(limit) || 100)))
+}
+
 export async function getOrderByRazorpayOrderId(razorpayOrderId) {
   const orders = await readJson(ordersFile, [], 'pahaditokri-orders', 'orders')
   return orders.find((entry) => entry.razorpayOrderId === razorpayOrderId) ?? null

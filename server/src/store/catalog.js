@@ -92,7 +92,20 @@ export async function updateCatalogProduct(sku, changes) {
   })
 }
 
-export async function addCatalogProduct({ name, info, priceInRupees, categorySlug, availableQuantity }) {
+export async function addCatalogProduct({
+  name,
+  info,
+  priceInRupees,
+  categorySlug,
+  availableQuantity,
+  origin = '',
+  ingredients = '',
+  nutrition = '',
+  storageInstructions = '',
+  shippingInfo = '',
+  returnPolicy = '',
+  galleryImages = [],
+}) {
   return withCatalogWriteLock(async () => {
     const saved = await readOverrides()
     const category = productCategories.find((entry) => entry.slug === categorySlug)
@@ -118,6 +131,13 @@ export async function addCatalogProduct({ name, info, priceInRupees, categorySlu
       categorySlug,
       isAvailable: true,
       availableQuantity,
+      origin,
+      ingredients,
+      nutrition,
+      storageInstructions,
+      shippingInfo,
+      returnPolicy,
+      galleryImages,
     }
     saved.added.push(product)
     await writeOverrides(saved)

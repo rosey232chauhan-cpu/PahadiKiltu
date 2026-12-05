@@ -35,7 +35,13 @@ HTML, CSS, and JavaScript storefront for Himalayan produce with a Node.js API. C
 
 ## Store admin dashboard
 
-Open `/admin` on the storefront and sign in with the configured admin email and password. The dashboard can add, edit, or remove products; update product names, descriptions, prices, availability, and available stock in whole kilograms; add or remove custom homepage photo stories; and replace or restore the site logo, background, product and category images, Home walnut image, Farm Stories images, and About page images. New products can be assigned to an existing category, given an initial stock quantity, and given a photo after creation. Products without a recorded stock quantity start at 0 kg, so enter actual stock in the dashboard before accepting orders. Upload a JPEG, PNG, WebP, or GIF (up to 2 MB); removing a custom image restores the built-in image. The storefront displays current stock, refreshes it periodically, and checks availability again when an order is submitted. Each accepted order deducts stock from the catalog. Products with 1 to 9 kg remaining show a low-stock warning. On Netlify, product catalog overrides are stored in the site-wide Netlify Blobs store.
+Open `/admin` on the storefront and sign in with the configured admin email and password. The dashboard can add, edit, or remove products; update product names, descriptions, prices, availability, stock in 500 g increments, optional product facts and additional image URLs; add or remove custom homepage photo stories; replace or restore storefront images; update fulfillment status and tracking references; and approve or reject verified product reviews. Products without a recorded stock quantity start at 0 kg, so enter actual stock before accepting orders. Upload a JPEG, PNG, WebP, or GIF (up to 2 MB); removing a custom image restores the built-in image. The storefront displays current stock, refreshes it periodically, and checks availability again when an order is submitted. Each accepted order deducts stock from the catalog. On Netlify, product catalog overrides are stored in the site-wide Netlify Blobs store.
+
+## Shopping and product details
+
+The homepage includes the hero, collection categories, featured products, an Our Story section, and trust information. Customers can search and filter the catalog, save a local wishlist, view product detail pages with 500 g and 1 kg packs, and place orders by COD or configured UPI checkout. Kinnauri Rajma is shown as enquiry-only until its price and inventory are entered; no price or stock is invented. Product facts, additional photo URLs, and availability are managed under **Admin > Products & prices**.
+
+Customers can track an order at `/account` using the order ID and checkout phone number; no customer login is required. Public tracking responses omit customer address and phone. Product reviews are accepted only for an item on a confirmed order, then remain hidden until an admin approves them.
 
 Admin credentials are provided only through server environment variables; there is no public admin registration endpoint. The only allowed admin email defaults to `rosey232chauhan@gmail.com`. On Netlify, set `ADMIN_EMAIL` to that address, choose a unique `ADMIN_PASSWORD` of at least 12 characters, and set a random `AUTH_TOKEN_SECRET` of at least 32 characters in **Site configuration > Environment variables**, then redeploy. Never share or commit the password or token secret. For local development, set these values in `server/.env`. Local image and catalog fallback data is stored under `DATA_DIR` (default: the system temporary directory); on Netlify, product catalog overrides are stored in Netlify Blobs.
 
@@ -82,8 +88,10 @@ Test UPI checkout with Razorpay test keys before configuring live keys. Customer
 | DELETE | `/api/admin/images/:target` | Remove a custom image and restore the built-in image (admin token required) |
 | GET | `/api/admin/products` | List editable products (admin token required) |
 | POST | `/api/admin/products` | Add a product to an existing category (admin token required) |
-| PUT | `/api/admin/products/:sku` | Update a product's name, description, price, available stock, or availability (admin token required) |
+| PUT | `/api/admin/products/:sku` | Update product facts, image URLs, price, stock, or availability (admin token required) |
 | DELETE | `/api/admin/products/:sku` | Remove a product and its custom image (admin token required) |
+| GET / PATCH | `/api/admin/orders` and `/api/admin/orders/:orderId` | List orders and update fulfillment status/tracking reference (admin token required) |
+| GET / PATCH | `/api/admin/reviews` and `/api/admin/reviews/:id` | List pending reviews and moderate them (admin token required) |
 | GET | `/api/admin/photo-stories` | List custom homepage photo stories (admin token required) |
 | POST | `/api/admin/photo-stories?title=...&label=...&description=...` | Add a photo story with an image body (admin token required) |
 | DELETE | `/api/admin/photo-stories/:id` | Remove a custom photo story and its image (admin token required) |
@@ -91,7 +99,11 @@ Test UPI checkout with Razorpay test keys before configuring live keys. Customer
 | POST | `/api/orders` | Create COD or online (Razorpay) order and reserve product stock |
 | POST | `/api/payments/verify` | Verify Razorpay payment signature |
 | POST | `/api/payments/cancel` | Cancel a pending UPI checkout and release reserved stock |
-| GET | `/api/orders/history?phone=` | Orders for a phone number |
+| GET | `/api/orders/:orderId?phone=` | Privacy-minimized order status; requires the checkout phone |
+| GET | `/api/orders/history?phone=` | Privacy-minimized order summaries for a phone number |
+| GET | `/api/reviews` | Approved product rating summaries |
+| GET | `/api/reviews/:sku` | Approved product reviews and rating summary |
+| POST | `/api/reviews` | Submit a verified-purchase review for moderation |
 | POST | `/api/contact` | Contact form submissions |
 
 On Netlify, accounts, orders, contact submissions, product overrides, and uploaded images persist in Netlify Blobs. The standalone local API uses JSON files in the configured `DATA_DIR` (defaults to the system temporary directory).

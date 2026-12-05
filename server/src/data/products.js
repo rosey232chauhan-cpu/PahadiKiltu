@@ -115,6 +115,30 @@ export const productCategories = [
     items: [],
   },
   {
+    slug: 'traditional-foods',
+    name: 'Traditional Foods',
+    description: 'Explore traditional foods inspired by Himachali kitchens.',
+    image:
+      'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1200&q=80',
+    items: [],
+  },
+  {
+    slug: 'pahadi-clothing',
+    name: 'Pahadi Clothing',
+    description: 'Discover clothing inspired by the colors and traditions of Himachal.',
+    image:
+      'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1200&q=80',
+    items: [],
+  },
+  {
+    slug: 'traditional-accessories',
+    name: 'Traditional Accessories',
+    description: 'Explore traditional accessories inspired by Pahadi culture.',
+    image:
+      'https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=1200&q=80',
+    items: [],
+  },
+  {
     slug: 'grains',
     name: 'Grains',
     description: 'Wholesome, naturally grown grains sourced from trusted mountain farms.',
@@ -239,8 +263,8 @@ export function calculateCartTotals(lineItems, categories = productCategories) {
       throw error
     }
     const quantity = Number(line.quantity)
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
-      throw new Error(`Choose a valid quantity for ${product.name}.`)
+    if (!Number.isFinite(quantity) || quantity < 0.5 || quantity > 99 || !Number.isInteger(quantity * 2)) {
+      throw new Error(`Choose a valid quantity in 500 g increments for ${product.name}.`)
     }
     const availableQuantity = Number(product.availableQuantity) || 0
     if (quantity > availableQuantity) {

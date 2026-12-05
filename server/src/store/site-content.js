@@ -27,7 +27,7 @@ export const defaultSiteContent = {
   ],
   home: {
     eyebrow: 'From the hills to your home',
-    title: 'Freshness from the Hills, Delivered to Your Home.',
+    title: 'Welcome to PahadiKiltu',
     description: 'Discover seasonal fruits, wholesome grains and everyday goodness from PahadiKiltu.',
     assurance: 'Locally sourced • Fresh quality • Convenient delivery',
     origin: 'Based in Karal, Kotkhai, Shimla, Himachal Pradesh',
@@ -177,6 +177,9 @@ function mergeContent(saved = {}) {
   const savedFarm = saved.farm && typeof saved.farm === 'object' && !Array.isArray(saved.farm) ? saved.farm : {}
   const savedPages = saved.pages && typeof saved.pages === 'object' && !Array.isArray(saved.pages) ? saved.pages : {}
   const savedAbout = saved.about && typeof saved.about === 'object' && !Array.isArray(saved.about) ? saved.about : {}
+  const savedHome = saved.home && typeof saved.home === 'object' && !Array.isArray(saved.home) ? saved.home : {}
+  const home = { ...defaultSiteContent.home, ...savedHome }
+  if (home.title === 'Freshness from the Hills, Delivered to Your Home.') home.title = 'Welcome to PahadiKiltu'
   const boundedText = (value, fallback, maxLength) => typeof value === 'string' ? value.slice(0, maxLength) : fallback
   const storyParagraphs = (value, fallback) => Array.isArray(value)
     ? value.filter((paragraph) => typeof paragraph === 'string').slice(0, 20).map((paragraph) => paragraph.slice(0, 2000))
@@ -239,7 +242,7 @@ function mergeContent(saved = {}) {
   return {
     ...defaultSiteContent,
     ...saved,
-    home: { ...defaultSiteContent.home, ...(saved.home || {}) },
+    home,
     about: {
       ...defaultSiteContent.about,
       ...savedAbout,

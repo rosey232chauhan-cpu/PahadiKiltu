@@ -6,6 +6,8 @@ import { createToken, isTokenSecretConfigured, verifyToken } from '../services/t
 import { addCatalogProduct, getProductCatalog, removeCatalogProduct, updateCatalogProduct } from '../store/catalog.js'
 import { deleteManagedImage, listManagedImages, saveManagedImage } from '../store/images.js'
 import { deletePhotoStory, listPhotoStories, savePhotoStory } from '../store/photo-stories.js'
+import { listOrders, updateOrder } from '../store/orders.js'
+import { listReviews, moderateReview } from '../store/reviews.js'
 import { getSiteContent, saveSiteContent } from '../store/site-content.js'
 
 const router = Router()
@@ -72,6 +74,40 @@ function matchesVideoSignature(buffer, mimeType) {
   return false
 }
 
+function validateProductDetails(body) {
+  const limits = {
+    origin: 120,
+    ingredients: 1000,
+    nutrition: 1000,
+    storageInstructions: 500,
+    shippingInfo: 500,
+    returnPolicy: 500,
+  }
+  const details = {}
+  for (const [field, limit] of Object.entries(limits)) {
+    const value = body[field] ?? ''
+    if (typeof value !== 'string' || value.length > limit) {
+      throw new Error(`${field} must be ${limit} characters or fewer.`)
+    }
+    details[field] = value.trim()
+  }
+  let galleryImages = body.galleryImages ?? []
+  if (typeof galleryImages === 'string') galleryImages = galleryImages.split(/\r?\n/).map((url) => url.trim()).filter(Boolean)
+  if (!Array.isArray(galleryImages) || galleryImages.length > 8 || galleryImages.some((url) => {
+    if (typeof url !== 'string' || !url.trim() || url.length > 2000) return true
+    if (url.startsWith('/api/media/')) return false
+    try {
+      return new URL(url).protocol !== 'https:'
+    } catch {
+      return true
+    }
+  })) {
+    throw new Error('Add up to 8 valid HTTPS or uploaded media image URLs.')
+  }
+  details.galleryImages = [...new Set(galleryImages.map((url) => url.trim()))]
+  return details
+}
+
 router.post('/login', (req, res) => {
   const { email, password } = req.body ?? {}
   const adminEmail = getAdminEmail()
@@ -114,6 +150,75 @@ router.put('/content', requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('Unable to save admin site content:', error)
     res.status(400).json({ error: error.message || 'Site content could not be saved.' })
+  }
+})
+
+router.get('/orders', requireAdmin, async (_req, res) => {
+  try {
+    const orders = await listOrders()
+    res.json({
+      orders: orders.map((order) => ({
+        orderId: order.orderId,
+        customerName: order.customerName,
+        phone: order.phone,
+        address: order.address,
+        items: order.items.map((item) => ({ name: item.name, quantity: item.quantity })),
+        total: order.total,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.status === 'paid' ? 'paid' : order.paymentMethod === 'cod' ? 'cash on delivery' : 'pending',
+        fulfillmentStatus: order.fulfillmentStatus || 'processing',
+        trackingReference: order.trackingReference || '',
+        createdAt: order.createdAt,
+      })),
+    })
+  } catch (error) {
+    console.error('Unable to load admin orders:', error)
+    res.status(500).json({ error: 'Orders could not be loaded.' })
+  }
+})
+
+router.patch('/orders/:orderId', requireAdmin, async (req, res) => {
+  const { fulfillmentStatus, trackingReference = '' } = req.body ?? {}
+  const allowedStatuses = ['processing', 'packed', 'shipped', 'delivered']
+  if (!allowedStatuses.includes(fulfillmentStatus)) {
+    return res.status(400).json({ error: 'Choose a valid fulfillment status.' })
+  }
+  if (typeof trackingReference !== 'string' || trackingReference.trim().length > 100) {
+    return res.status(400).json({ error: 'Tracking reference must be 100 characters or fewer.' })
+  }
+  try {
+    const order = await updateOrder(req.params.orderId, {
+      fulfillmentStatus,
+      trackingReference: trackingReference.trim(),
+    })
+    if (!order) return res.status(404).json({ error: 'Order not found.' })
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Unable to update order fulfillment:', error)
+    res.status(500).json({ error: 'Order fulfillment could not be updated.' })
+  }
+})
+
+router.get('/reviews', requireAdmin, async (_req, res) => {
+  try {
+    res.json({ reviews: await listReviews({ pendingOnly: true }) })
+  } catch (error) {
+    console.error('Unable to load pending reviews:', error)
+    res.status(500).json({ error: 'Reviews could not be loaded.' })
+  }
+})
+
+router.patch('/reviews/:id', requireAdmin, async (req, res) => {
+  if (typeof req.body?.approved !== 'boolean') {
+    return res.status(400).json({ error: 'Choose whether the review should be approved.' })
+  }
+  try {
+    const review = await moderateReview(req.params.id, req.body.approved)
+    if (!review) return res.status(404).json({ error: 'Review not found.' })
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Unable to moderate review:', error)
+    res.status(500).json({ error: 'Review could not be moderated.' })
   }
 })
 
@@ -319,11 +424,17 @@ router.post('/products', requireAdmin, async (req, res) => {
   if (!Number.isFinite(price) || price <= 0 || price > 100000) {
     return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
   }
-  if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
-    return res.status(400).json({ error: 'Available quantity must be a whole number from 0 to 100,000 kg.' })
+  if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
+    return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
   }
   if (typeof categorySlug !== 'string' || !productCategories.some((category) => category.slug === categorySlug)) {
     return res.status(400).json({ error: 'Choose a valid product category.' })
+  }
+  let details
+  try {
+    details = validateProductDetails(req.body ?? {})
+  } catch (error) {
+    return res.status(400).json({ error: error.message })
   }
   try {
     const product = await addCatalogProduct({
@@ -332,6 +443,7 @@ router.post('/products', requireAdmin, async (req, res) => {
       priceInRupees: Math.round(price * 100) / 100,
       categorySlug,
       availableQuantity: stock,
+      ...details,
     })
     res.status(201).json({ product })
   } catch (error) {
@@ -376,13 +488,19 @@ router.put('/products/:sku', requireAdmin, async (req, res) => {
   if (!Number.isFinite(price) || price <= 0 || price > 100000) {
     return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
   }
-  if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
-    return res.status(400).json({ error: 'Available quantity must be a whole number from 0 to 100,000 kg.' })
+  if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
+    return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
   }
   if (typeof isAvailable !== 'boolean') {
     return res.status(400).json({ error: 'Choose whether this product is available for orders.' })
   }
 
+  let details
+  try {
+    details = validateProductDetails(req.body ?? {})
+  } catch (error) {
+    return res.status(400).json({ error: error.message })
+  }
   try {
     const updated = await updateCatalogProduct(req.params.sku, {
       name: name.trim(),
@@ -390,6 +508,7 @@ router.put('/products/:sku', requireAdmin, async (req, res) => {
       priceInRupees: Math.round(price * 100) / 100,
       isAvailable,
       availableQuantity: stock,
+      ...details,
     })
     res.json({ product: updated })
   } catch (error) {
