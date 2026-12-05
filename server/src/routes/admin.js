@@ -108,6 +108,53 @@ function validateProductDetails(body) {
   return details
 }
 
+function validateProductVariants(value) {
+  const rows = typeof value === 'string'
+    ? value.split(/\r?\n/).map((line) => line.split('|').map((field) => field.trim())).filter((row) => row.some(Boolean))
+    : value
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 50) {
+    throw new Error('Add between 1 and 50 clothing variants.')
+  }
+  const ids = new Set()
+  const variants = rows.map((row) => {
+    const fields = Array.isArray(row)
+      ? row
+      : [row?.size, row?.color, row?.material, row?.priceInRupees, row?.availableQuantity]
+    if (fields.length !== 5) throw new Error('Each variant needs size, colour, material, price and stock.')
+    const [sizeValue, colorValue, materialValue, priceValue, stockValue] = fields
+    const size = String(sizeValue ?? '').trim()
+    const color = String(colorValue ?? '').trim()
+    const material = String(materialValue ?? '').trim()
+    const priceInRupees = Number(priceValue)
+    const availableQuantity = Number(stockValue)
+    if (!size || size.length > 40 || !color || color.length > 40 || !material || material.length > 80
+      || [size, color, material].some((value) => /[\r\n|]/.test(value))) {
+      throw new Error('Every clothing variant needs a size, colour and material within the length limits.')
+    }
+    if (!Number.isFinite(priceInRupees) || priceInRupees <= 0 || priceInRupees > 100000) {
+      throw new Error('Each clothing variant price must be greater than ₹0 and no more than ₹100,000.')
+    }
+    if (!Number.isInteger(availableQuantity) || availableQuantity < 0 || availableQuantity > 100000) {
+      throw new Error('Clothing variant stock must be a whole number from 0 to 100,000 items.')
+    }
+    const id = [size, color, material]
+      .join('-')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+    if (!id) throw new Error('Variant details must include letters or numbers.')
+    if (ids.has(id)) throw new Error('Clothing variant size, colour and material combinations must be unique.')
+    ids.add(id)
+    return { id, size, color, material, priceInRupees: Math.round(priceInRupees * 100) / 100, availableQuantity }
+  })
+  if (variants.reduce((total, variant) => total + variant.availableQuantity, 0) > 100000) {
+    throw new Error('Total clothing stock must be no more than 100,000 items.')
+  }
+  return variants
+}
+
 router.post('/login', (req, res) => {
   const { email, password } = req.body ?? {}
   const adminEmail = getAdminEmail()
@@ -162,7 +209,12 @@ router.get('/orders', requireAdmin, async (_req, res) => {
         customerName: order.customerName,
         phone: order.phone,
         address: order.address,
-        items: order.items.map((item) => ({ name: item.name, quantity: item.quantity })),
+        items: order.items.map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          unit: item.unit,
+          ...(item.variantLabel ? { variantLabel: item.variantLabel } : {}),
+        })),
         total: order.total,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.status === 'paid' ? 'paid' : order.paymentMethod === 'cod' ? 'cash on delivery' : 'pending',
@@ -413,22 +465,34 @@ router.get('/products', requireAdmin, async (_req, res) => {
 
 router.post('/products', requireAdmin, async (req, res) => {
   const { name, info, priceInRupees, categorySlug, availableQuantity } = req.body ?? {}
-  const price = Number(priceInRupees)
-  const stock = Number(availableQuantity)
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
     return res.status(400).json({ error: 'Product name must be between 1 and 100 characters.' })
   }
   if (typeof info !== 'string' || !info.trim() || info.trim().length > 500) {
     return res.status(400).json({ error: 'Product description must be between 1 and 500 characters.' })
   }
-  if (!Number.isFinite(price) || price <= 0 || price > 100000) {
-    return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
-  }
-  if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
-    return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
-  }
   if (typeof categorySlug !== 'string' || !productCategories.some((category) => category.slug === categorySlug)) {
     return res.status(400).json({ error: 'Choose a valid product category.' })
+  }
+  const isClothing = categorySlug === 'pahadi-clothing'
+  let variants = []
+  let price = Number(priceInRupees)
+  let stock = Number(availableQuantity)
+  if (isClothing) {
+    try {
+      variants = validateProductVariants(req.body?.variants)
+      price = Math.min(...variants.map((variant) => variant.priceInRupees))
+      stock = variants.reduce((total, variant) => total + variant.availableQuantity, 0)
+    } catch (error) {
+      return res.status(400).json({ error: error.message })
+    }
+  } else {
+    if (!Number.isFinite(price) || price <= 0 || price > 100000) {
+      return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
+    }
+    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
+      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
+    }
   }
   let details
   try {
@@ -443,6 +507,8 @@ router.post('/products', requireAdmin, async (req, res) => {
       priceInRupees: Math.round(price * 100) / 100,
       categorySlug,
       availableQuantity: stock,
+      unit: isClothing ? 'piece' : 'kg',
+      ...(isClothing ? { variants } : {}),
       ...details,
     })
     res.status(201).json({ product })
@@ -477,19 +543,31 @@ router.put('/products/:sku', requireAdmin, async (req, res) => {
   if (!product) return res.status(404).json({ error: 'Product not found.' })
 
   const { name, info, priceInRupees, isAvailable, availableQuantity } = req.body ?? {}
-  const price = Number(priceInRupees)
-  const stock = Number(availableQuantity)
+  const isClothing = product.unit === 'piece'
+  let variants = []
+  let price = Number(priceInRupees)
+  let stock = Number(availableQuantity)
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
     return res.status(400).json({ error: 'Product name must be between 1 and 100 characters.' })
   }
   if (typeof info !== 'string' || !info.trim() || info.trim().length > 500) {
     return res.status(400).json({ error: 'Product description must be between 1 and 500 characters.' })
   }
-  if (!Number.isFinite(price) || price <= 0 || price > 100000) {
-    return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
-  }
-  if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
-    return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
+  if (isClothing) {
+    try {
+      variants = validateProductVariants(req.body?.variants)
+      price = Math.min(...variants.map((variant) => variant.priceInRupees))
+      stock = variants.reduce((total, variant) => total + variant.availableQuantity, 0)
+    } catch (error) {
+      return res.status(400).json({ error: error.message })
+    }
+  } else {
+    if (!Number.isFinite(price) || price <= 0 || price > 100000) {
+      return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
+    }
+    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
+      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
+    }
   }
   if (typeof isAvailable !== 'boolean') {
     return res.status(400).json({ error: 'Choose whether this product is available for orders.' })
@@ -508,6 +586,7 @@ router.put('/products/:sku', requireAdmin, async (req, res) => {
       priceInRupees: Math.round(price * 100) / 100,
       isAvailable,
       availableQuantity: stock,
+      ...(isClothing ? { variants } : {}),
       ...details,
     })
     res.json({ product: updated })

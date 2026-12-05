@@ -263,26 +263,43 @@ export function calculateCartTotals(lineItems, categories = productCategories) {
       throw error
     }
     const quantity = Number(line.quantity)
-    if (!Number.isFinite(quantity) || quantity < 0.5 || quantity > 99 || !Number.isInteger(quantity * 2)) {
-      throw new Error(`Choose a valid quantity in 500 g increments for ${product.name}.`)
+    const isPiece = product.unit === 'piece'
+    const variant = isPiece
+      ? product.variants?.find((entry) => entry.id === line.variantId)
+      : null
+    if (isPiece && !variant) {
+      throw new Error(`Choose a valid size, colour and material for ${product.name}.`)
     }
-    const availableQuantity = Number(product.availableQuantity) || 0
+    if (!Number.isFinite(quantity)
+      || (isPiece
+        ? !Number.isInteger(quantity) || quantity < 1 || quantity > 99
+        : quantity < 0.5 || quantity > 99 || !Number.isInteger(quantity * 2))) {
+      throw new Error(isPiece
+        ? `Choose a valid item quantity for ${product.name}.`
+        : `Choose a valid quantity in 500 g increments for ${product.name}.`)
+    }
+    const availableQuantity = Number(isPiece ? variant.availableQuantity : product.availableQuantity) || 0
     if (quantity > availableQuantity) {
-      const error = new Error(`Only ${availableQuantity} kg of ${product.name} are available.`)
+      const error = new Error(isPiece
+        ? `Only ${availableQuantity} ${availableQuantity === 1 ? 'item' : 'items'} of ${product.name} are available in that variant.`
+        : `Only ${availableQuantity} kg of ${product.name} are available.`)
       error.code = 'OUT_OF_STOCK'
       throw error
     }
-    const lineTotal = product.priceInRupees * quantity
+    const unitPrice = isPiece ? variant.priceInRupees : product.priceInRupees
+    const variantLabel = isPiece ? [variant.size, variant.color, variant.material].join(' · ') : ''
+    const lineTotal = unitPrice * quantity
     subtotal += lineTotal
     resolved.push({
       sku: product.sku,
+      ...(isPiece ? { variantId: variant.id, variantLabel, unit: 'piece' } : { unit: 'kg' }),
       name: product.name,
       categoryName: product.categoryName,
       quantity,
-      unitPrice: product.priceInRupees,
+      unitPrice,
       lineTotal,
       image: product.image,
-      price: product.price,
+      price: isPiece ? `₹${unitPrice}/item` : product.price,
     })
   }
 

@@ -125,16 +125,50 @@ const defaultPageSections = {
   contact: [],
 }
 
+function policyPage(path) {
+  const policies = {
+    '/shipping': {
+      title: 'Shipping & Delivery',
+      paragraphs: [
+        'The delivery charge is ₹49 per order. Delivery availability and estimated timing are confirmed for your address before an order is accepted.',
+        'For a delivery-area check, contact PahadiKiltu on WhatsApp before ordering.',
+      ],
+    },
+    '/returns': {
+      title: 'Returns & Refunds',
+      paragraphs: [
+        'Contact us as soon as possible if an order arrives damaged or incorrect.',
+        'Return and refund eligibility can depend on the product and its condition. Please confirm the applicable terms with our team before placing an order.',
+      ],
+    },
+    '/privacy': {
+      title: 'Privacy',
+      paragraphs: [
+        'We use your name, checkout phone number and delivery address to process and track orders. Contact form details are used to reply to your message.',
+        'Order information is stored by the store service. Order tracking requires the order number and the phone number used at checkout. Online payment processing, when available, is handled by the configured payment provider.',
+      ],
+    },
+    '/terms': {
+      title: 'Terms & Conditions',
+      paragraphs: [
+        'Product availability and prices are checked against the live catalogue when an order is submitted. An order can be placed only when the requested products are available.',
+        'Delivery area and estimated timing are confirmed for the address. Contact us if you need product, delivery or policy details before ordering.',
+      ],
+    },
+  }
+  const policy = policies[path]
+  return `<section class="page-card section-block policy-page"><p class="eyebrow">PahadiKiltu information</p><h1>${policy.title}</h1>${policy.paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join('')}<p>${link('/contact-us', 'Contact Us', 'btn secondary')}</p></section>`
+}
+
 const state = {
   cartItems: JSON.parse(localStorage.getItem('pahaditokri_cart') || '[]').map((item) => ({
     ...item,
-    id: item.sku || item.id,
+    id: item.variantId ? `${item.sku || item.id}:${item.variantId}` : item.sku || item.id,
   })),
   wishlistSkus: JSON.parse(localStorage.getItem('pahaditokri_wishlist') || '[]'),
   productReviews: {},
-  orderHistory: JSON.parse(localStorage.getItem('pahaditokri_orders') || '[]'),
   trackedOrder: null,
-  admin: JSON.parse(localStorage.getItem('pahaditokri_admin') || 'null'),
+  admin: null,
   adminTab: 'products',
   storefrontImages: {},
   photoStories: [],
@@ -209,10 +243,26 @@ const root = document.querySelector('#root')
 const whatsappNumber = '917018777497'
 let mediaObserver
 localStorage.removeItem('pahaditokri_auth')
+localStorage.removeItem('pahaditokri_admin')
+localStorage.removeItem('pahaditokri_orders')
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]))
 const parsePrice = (price) => Number(price.replace(/[^0-9.]/g, '')) || 0
-const formatQuantity = (quantity) => quantity === 0.5 ? '500 g' : `${Number.isInteger(quantity) ? quantity : quantity.toFixed(1)} kg`
-const itemWithCartData = (item, categoryName, quantity = 1) => ({ ...item, id: item.sku, categoryName, quantity, priceNumber: parsePrice(item.price) })
+const formatQuantity = (quantity, unit = 'kg') => unit === 'piece'
+  ? `${quantity} ${quantity === 1 ? 'item' : 'items'}`
+  : quantity === 0.5 ? '500 g' : `${Number.isInteger(quantity) ? quantity : quantity.toFixed(1)} kg`
+const itemWithCartData = (item, categoryName, quantity = 1, variant) => ({
+  ...item,
+  id: variant ? `${item.sku}:${variant.id}` : item.sku,
+  categoryName,
+  quantity,
+  unit: item.unit || 'kg',
+  ...(variant ? {
+    variantId: variant.id,
+    variantLabel: [variant.size, variant.color, variant.material].join(' · '),
+    price: `₹${variant.priceInRupees}/item`,
+    priceNumber: Number(variant.priceInRupees),
+  } : { priceNumber: parsePrice(item.price) }),
+})
 const storefrontImage = (target, fallback) => state.storefrontImages[target] || fallback
 const cartTotals = () => {
   const subtotal = state.cartItems.reduce((total, item) => total + item.priceNumber * item.quantity, 0)
@@ -224,8 +274,6 @@ let allProducts = productCategories.flatMap((category) => category.items.map((it
 const saveState = () => {
   localStorage.setItem('pahaditokri_cart', JSON.stringify(state.cartItems))
   localStorage.setItem('pahaditokri_wishlist', JSON.stringify(state.wishlistSkus))
-  localStorage.setItem('pahaditokri_orders', JSON.stringify(state.orderHistory))
-  localStorage.setItem('pahaditokri_admin', JSON.stringify(state.admin))
 }
 const cartItemCount = () => state.cartItems.length
 const link = (path, label, className = '') => `<a href="${path}" class="${className}" data-route>${label}</a>`
@@ -285,11 +333,16 @@ function updateCatalogImages(categories, images = {}, photoStories = []) {
     if (!product) return cartItem
     return {
       ...cartItem,
-      id: product.sku,
+      id: cartItem.variantId ? `${product.sku}:${cartItem.variantId}` : product.sku,
       name: product.name,
       categoryName: product.categoryName,
-      price: product.price,
-      priceNumber: parsePrice(product.price),
+      unit: product.unit || 'kg',
+      price: cartItem.variantId
+        ? `₹${product.variants?.find((variant) => variant.id === cartItem.variantId)?.priceInRupees || 0}/item`
+        : product.price,
+      priceNumber: cartItem.variantId
+        ? Number(product.variants?.find((variant) => variant.id === cartItem.variantId)?.priceInRupees) || 0
+        : parsePrice(product.price),
       image: product.image,
     }
   })
@@ -323,15 +376,23 @@ async function loadCatalogImages({ renderWhenUnchanged = true } = {}) {
 }
 
 function productCard(item) {
-  const stock = Number(item.availableQuantity) || 0
-  const unavailable = item.isAvailable === false || stock < 0.5
-  const stockBadge = getAvailabilityBadge(stock, unavailable)
-  const quantityOptions = [0.5, 1].filter((quantity) => quantity <= stock)
+  const isPiece = item.unit === 'piece'
+  const stock = isPiece
+    ? (item.variants || []).reduce((total, variant) => total + (Number(variant.availableQuantity) || 0), 0)
+    : Number(item.availableQuantity) || 0
+  const unavailable = item.isAvailable === false || (isPiece ? stock < 1 : stock < 0.5)
+  const stockBadge = isPiece
+    ? { label: unavailable ? 'Out of stock' : `${stock} ${stock === 1 ? 'item' : 'items'} available`, lowStock: false }
+    : getAvailabilityBadge(stock, unavailable)
+  const quantityOptions = isPiece ? [] : [0.5, 1].filter((quantity) => quantity <= stock)
   const reviews = state.productReviews[item.sku]
   const rating = reviews?.count ? `${reviews.average.toFixed(1)} ★ (${reviews.count})` : reviews?.error ? 'Reviews unavailable' : 'No reviews yet'
   const wishlisted = state.wishlistSkus.includes(item.sku)
   const detailPath = `/product/${encodeURIComponent(item.sku)}`
-  return `<article class="catalog-product-card" data-product-card data-order="${allProducts.findIndex((product) => product.sku === item.sku)}" data-name="${escapeHtml(`${item.name} ${item.categoryName} ${item.info}`.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}" data-stock="${stock}"><div class="catalog-product-image"><a href="${detailPath}" data-route aria-label="View ${escapeHtml(item.name)} details"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"></a><span class="availability-badge${stockBadge.lowStock ? ' availability-badge-low-stock' : ''}">${escapeHtml(stockBadge.label)}</span><button class="wishlist-toggle" type="button" data-wishlist="${escapeHtml(item.sku)}" aria-label="${wishlisted ? 'Remove' : 'Add'} ${escapeHtml(item.name)} ${wishlisted ? 'from' : 'to'} wishlist" aria-pressed="${wishlisted}">${wishlisted ? '♥' : '♡'}</button></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${link(detailPath, escapeHtml(item.name))}</h3><p class="catalog-product-rating" aria-label="${escapeHtml(rating)}">${escapeHtml(rating)}</p><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p><label class="quantity-picker">Pack size<select aria-label="Pack size for ${escapeHtml(item.name)}" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${formatQuantity(quantity)}</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button></div></article>`
+  const actions = isPiece
+    ? link(detailPath, 'Choose size & colour', 'btn secondary')
+    : `<label class="quantity-picker">Pack size<select aria-label="Pack size for ${escapeHtml(item.name)}" data-product-quantity ${unavailable ? 'disabled' : ''}>${quantityOptions.map((quantity) => `<option value="${quantity}">${formatQuantity(quantity)}</option>`).join('')}</select></label><button class="btn primary catalog-add-button" type="button" data-add="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary catalog-buy-button" type="button" data-buy="${escapeHtml(item.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button>`
+  return `<article class="catalog-product-card" data-product-card data-order="${allProducts.findIndex((product) => product.sku === item.sku)}" data-name="${escapeHtml(`${item.name} ${item.categoryName} ${item.info}`.toLowerCase())}" data-category="${item.categorySlug}" data-price="${parsePrice(item.price)}" data-stock="${stock}"><div class="catalog-product-image"><a href="${detailPath}" data-route aria-label="View ${escapeHtml(item.name)} details"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"></a><span class="availability-badge${stockBadge.lowStock ? ' availability-badge-low-stock' : ''}">${escapeHtml(stockBadge.label)}</span><button class="wishlist-toggle" type="button" data-wishlist="${escapeHtml(item.sku)}" aria-label="${wishlisted ? 'Remove' : 'Add'} ${escapeHtml(item.name)} ${wishlisted ? 'from' : 'to'} wishlist" aria-pressed="${wishlisted}">${wishlisted ? '♥' : '♡'}</button></div><div class="catalog-product-content"><p class="catalog-product-category">${escapeHtml(item.categoryName)}</p><h3>${link(detailPath, escapeHtml(item.name))}</h3><p class="catalog-product-rating" aria-label="${escapeHtml(rating)}">${escapeHtml(rating)}</p><p class="catalog-product-description">${escapeHtml(item.info)}</p><p class="catalog-product-price">${escapeHtml(item.price)}</p>${actions}</div></article>`
 }
 
 function rajmaEnquiryCard() {
@@ -354,13 +415,7 @@ function showToast(message, type = 'success') {
   }, 2200)
 }
 
-function updateOrderHistory(order) {
-  state.orderHistory = [order, ...state.orderHistory.filter((entry) => entry.orderId !== order.orderId)].slice(0, 100)
-  saveState()
-}
-
 async function completeCheckoutOrder(order, message, followupLink) {
-  updateOrderHistory(order)
   state.cartItems = []
   saveState()
   try {
@@ -456,7 +511,7 @@ function homePage() {
     { title: 'Grains & Pulses', image: grainsCategory.image, path: '/products?category=grains-pulses', note: 'Wholesome pantry staples' },
     { title: 'Traditional Foods', image: productCategories.find((category) => category.slug === 'traditional-foods').image, path: '/products/traditional-foods', note: 'Traditional Himachali flavours' },
     { title: 'Pahadi Clothing', image: productCategories.find((category) => category.slug === 'pahadi-clothing').image, path: '/products/pahadi-clothing', note: 'Inspired by mountain traditions' },
-    { title: 'Traditional Accessories', image: productCategories.find((category) => category.slug === 'traditional-accessories').image, path: '/products/traditional-accessories', note: 'Local craft and culture' },
+    { title: 'Accessories', image: productCategories.find((category) => category.slug === 'traditional-accessories').image, path: '/products/traditional-accessories', note: 'Local craft and culture' },
   ]
   const driedApricot = allProducts.find((product) => product.sku === 'dried-fruits-dried-apricot')
   const rajmaCard = rajmaEnquiryCard()
@@ -487,7 +542,8 @@ function homePage() {
       : `<span class="photo-story-caption"><small>${escapeHtml(story.label)}</small><strong>${escapeHtml(story.title)}</strong>${story.description ? `<span>${escapeHtml(story.description)}</span>` : ''}</span><span class="photo-motion-badge"><span aria-hidden="true"></span> Fresh picks</span>`
     return `<article class="photo-story-card${index === 0 ? ' photo-story-featured' : ''}${story.video ? ' photo-story-video' : ''}" data-photo-story>${visual}${caption}</article>`
   }).join('')
-  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Welcome to PahadiKiltu')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products', 'Shop Now', 'btn primary')}<a href="#himachal" class="btn secondary">Explore Himachal</a></div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${grainsCategory.image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
+  const heroBackground = storefrontImage('storefront:home-hero', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2000&q=85')
+  const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><img class="hero-landscape" src="${escapeHtml(heroBackground)}" alt="Himalayan mountain landscape" fetchpriority="high"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'Taste · Tradition · Himachal')}</p><h1>${escapeHtml(content.title || 'The Goodness of Himachal, Delivered to Your Doorstep.')}</h1><p class="hero-copy">${escapeHtml(content.description || 'Explore fresh mountain produce, traditional foods and authentic Pahadi clothing.')}</p><p class="hero-assurance">${escapeHtml(content.assurance || 'A little piece of Himachal in every purchase.')}</p><div class="hero-actions">${link('/products', 'Shop Now', 'btn primary')}<a href="#himachal" class="btn secondary">Explore Himachal</a></div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual" aria-label="Explore the product range"><figure><img src="${productCategories[0].items[0].image}" alt="Apple product inspiration" loading="lazy"><figcaption>Fresh fruit</figcaption></figure><figure><img src="${productCategories[1].items[3]?.image || productCategories[1].image}" alt="Dried apricot product inspiration" loading="lazy"><figcaption>Dry fruits</figcaption></figure><figure><img src="${grainsCategory.image}" alt="Grain product inspiration" loading="lazy"><figcaption>Grains &amp; pulses</figcaption></figure></div></section>`
   const storiesSection = hiddenSections.has('stories') || !homeGallery ? '' : `<section class="section-block photo-stories-section home-media-section"><div class="section-heading"><div>${homeGallery.eyebrow ? `<p class="eyebrow">${escapeHtml(homeGallery.eyebrow)}</p>` : ''}<h2>${escapeHtml(homeGallery.heading)}</h2>${homeGallery.description ? `<p class="section-caption">${escapeHtml(homeGallery.description)}</p>` : ''}</div><span class="video-live-badge"><span aria-hidden="true"></span> Photos &amp; moving clips</span></div><div class="photo-stories-grid">${photoStoryCards}</div></section>`
   const categoriesSection = hiddenSections.has('categories') ? '' : `<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">Discover the PahadiKiltu range</p><h2>Explore Our Collections</h2></div>${link('/products', 'View all products', 'text-link')}</div><div class="home-category-grid">${categoryCards.map((category) => `<a class="home-category-card" href="${category.path}" data-route><img src="${category.image}" alt="${escapeHtml(category.title)}" loading="lazy"><span><strong>${escapeHtml(category.title)}</strong><small>${escapeHtml(category.note)}</small></span></a>`).join('')}</div></section>`
   const productsSection = hiddenSections.has('products') ? '' : `<section class="section-block catalogue-feature"><div class="section-heading"><div><p class="eyebrow">A taste of the mountains</p><h2>Featured Products</h2></div>${link('/products', 'Shop all products', 'text-link')}</div><div class="home-product-grid">${featuredProducts}</div></section>`
@@ -569,11 +625,27 @@ function categoryPage(slug) {
 function productDetailPage(sku) {
   const product = allProducts.find((item) => item.sku === sku)
   if (!product) return `<section class="page-card section-block"><h1>Product Not Found</h1><p>This product may have been removed or is no longer available.</p>${link('/products', 'Browse all products', 'btn primary')}</section>`
-  const stock = Number(product.availableQuantity) || 0
+  const isPiece = product.unit === 'piece'
+  const variants = isPiece ? product.variants || [] : []
+  const stock = isPiece
+    ? variants.reduce((total, variant) => total + (Number(variant.availableQuantity) || 0), 0)
+    : Number(product.availableQuantity) || 0
+  const initialVariant = isPiece ? variants.find((variant) => Number(variant.availableQuantity) > 0) || variants[0] : null
   const unitPrice = Number(product.priceInRupees) || parsePrice(product.price)
   const maxHalfKgPacks = Math.min(198, Math.floor(stock / 0.5))
-  const unavailable = product.isAvailable === false || stock < 0.5
+  const unavailable = product.isAvailable === false || (isPiece ? !variants.some((variant) => Number(variant.availableQuantity) > 0) : stock < 0.5)
   const images = [...new Set([product.image, ...(product.galleryImages || [])].filter(Boolean))]
+  const productPrice = isPiece && initialVariant
+    ? `₹${initialVariant.priceInRupees}/item`
+    : product.price
+  const productStock = unavailable
+    ? 'Currently unavailable'
+    : isPiece
+      ? `${initialVariant.availableQuantity} ${initialVariant.availableQuantity === 1 ? 'item' : 'items'} available in this variant`
+      : `${formatQuantity(stock)} available`
+  const purchaseControls = isPiece
+    ? `<label>Size, colour and material<select data-apparel-variant aria-label="Choose ${escapeHtml(product.name)} variant" ${unavailable ? 'disabled' : ''}>${variants.map((variant) => `<option value="${escapeHtml(variant.id)}" data-price="${Number(variant.priceInRupees)}" data-stock="${Number(variant.availableQuantity) || 0}" ${variant === initialVariant ? 'selected' : ''} ${Number(variant.availableQuantity) < 1 ? 'disabled' : ''}>${escapeHtml([variant.size, variant.color, variant.material].join(' · '))}${Number(variant.availableQuantity) < 1 ? ' · Out of stock' : ''}</option>`).join('')}</select></label><label>Quantity<input data-piece-count type="number" min="1" step="1" value="1" max="${initialVariant?.availableQuantity || 1}" ${unavailable ? 'disabled' : ''}></label><button class="btn primary" type="button" data-add="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary" type="button" data-buy="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button>`
+    : `<label>Pack size<select data-detail-weight ${unavailable ? 'disabled' : ''}><option value="0.5">500 g — ₹${(unitPrice * 0.5).toFixed(2)}</option><option value="1" ${stock < 1 ? 'disabled' : ''}>1 kg — ₹${unitPrice.toFixed(2)}</option></select></label><label>Number of packs<input data-detail-pack-count type="number" min="1" step="1" value="1" max="${maxHalfKgPacks}" ${unavailable ? 'disabled' : ''}></label><button class="btn primary" type="button" data-add="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary" type="button" data-buy="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button>`
   const reviews = state.productReviews[sku]
   const reviewList = (reviews?.reviews || []).map((review) => `<article class="product-review-card"><p class="product-review-stars" aria-label="${review.rating} out of 5 stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</p><h3>${escapeHtml(review.title || 'Verified customer')}</h3><p>${escapeHtml(review.comment)}</p><small>${escapeHtml(review.displayName)} · Verified order</small></article>`).join('')
   const relatedProducts = allProducts.filter((item) => item.categorySlug === product.categorySlug && item.sku !== sku).slice(0, 3)
@@ -589,7 +661,7 @@ function productDetailPage(sku) {
   const reviewEmpty = reviews?.error
     ? '<p class="catalog-empty">Reviews could not be loaded. Please try again later.</p>'
     : '<p class="catalog-empty">No approved reviews yet. Verified customers can leave feedback below.</p>'
-  return `<div class="product-detail-layout"><section class="product-detail-main"><div class="product-detail-gallery"><img id="product-detail-image" src="${escapeHtml(images[0])}" alt="${escapeHtml(product.name)}" fetchpriority="high"><div class="product-detail-thumbnails">${images.map((image, index) => `<button type="button" data-product-image-choice="${escapeHtml(image)}" aria-label="Show product photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('')}</div></div><div class="product-detail-copy"><p class="eyebrow">${escapeHtml(product.categoryName)}</p><h1>${escapeHtml(product.name)}</h1><p class="product-detail-rating">${escapeHtml(ratingSummary)}</p><p class="product-detail-description">${escapeHtml(product.info)}</p><p class="product-detail-price">${escapeHtml(product.price)}</p><p class="product-detail-stock">${unavailable ? 'Currently unavailable' : `${formatQuantity(stock)} available`}</p><div class="product-detail-purchase" data-product-detail data-sku="${escapeHtml(product.sku)}"><label>Pack size<select data-detail-weight ${unavailable ? 'disabled' : ''}><option value="0.5">500 g — ₹${(unitPrice * 0.5).toFixed(2)}</option><option value="1" ${stock < 1 ? 'disabled' : ''}>1 kg — ₹${unitPrice.toFixed(2)}</option></select></label><label>Number of packs<input data-detail-pack-count type="number" min="1" step="1" value="1" max="${maxHalfKgPacks}" ${unavailable ? 'disabled' : ''}></label><button class="btn primary" type="button" data-add="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>${unavailable ? 'Unavailable' : 'Add to Cart'}</button><button class="btn secondary" type="button" data-buy="${escapeHtml(product.sku)}" ${unavailable ? 'disabled' : ''}>Buy Now</button><button class="btn secondary" type="button" data-wishlist="${escapeHtml(product.sku)}" aria-pressed="${state.wishlistSkus.includes(product.sku)}">${state.wishlistSkus.includes(product.sku) ? '♥ Saved to Wishlist' : '♡ Add to Wishlist'}</button><a class="btn secondary" href="${whatsappLink(`Hello PahadiKiltu, I would like to ask about ${product.name}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div>${details ? `<section class="product-detail-facts"><h2>Product details</h2><ul>${details}</ul></section>` : ''}</div></section><section class="product-reviews-section"><div class="product-section-heading"><div><p class="eyebrow">Verified customer feedback</p><h2>Ratings &amp; Reviews</h2><p>${escapeHtml(ratingSummary)}</p></div></div>${reviewList || reviewEmpty}<details class="product-review-form-details"><summary>Write a review</summary><p>Use your order number and checkout phone number to verify your purchase. Reviews appear after store approval.</p><form class="contact-form" id="product-review-form" data-review-sku="${escapeHtml(product.sku)}"><label>Display name<input name="displayName" maxlength="60" required></label><label>Order number<input name="orderId" maxlength="40" required></label><label>Checkout phone number<input name="phone" type="tel" maxlength="30" required></label><label>Rating<select name="rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Poor</option><option value="1">1 — Very poor</option></select></label><label>Review title<input name="title" maxlength="100" required></label><label>Your review<textarea name="comment" rows="4" maxlength="1000" required></textarea></label><button type="submit" class="btn primary">Submit for approval</button></form></details></section>${relatedProducts.length ? `<section class="related-products-section"><div class="product-section-heading"><div><p class="eyebrow">You may also like</p><h2>Related products</h2></div></div><div class="catalog-product-grid">${relatedProducts.map(productCard).join('')}</div></section>` : ''}</div>`
+  return `<div class="product-detail-layout"><section class="product-detail-main"><div class="product-detail-gallery"><img id="product-detail-image" src="${escapeHtml(images[0])}" alt="${escapeHtml(product.name)}" fetchpriority="high"><div class="product-detail-thumbnails">${images.map((image, index) => `<button type="button" data-product-image-choice="${escapeHtml(image)}" aria-label="Show product photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('')}</div></div><div class="product-detail-copy"><p class="eyebrow">${escapeHtml(product.categoryName)}</p><h1>${escapeHtml(product.name)}</h1><p class="product-detail-rating">${escapeHtml(ratingSummary)}</p><p class="product-detail-description">${escapeHtml(product.info)}</p><p class="product-detail-price" data-detail-price>${escapeHtml(productPrice)}</p><p class="product-detail-stock" data-detail-stock>${escapeHtml(productStock)}</p><div class="product-detail-purchase" data-product-detail data-sku="${escapeHtml(product.sku)}">${purchaseControls}<button class="btn secondary" type="button" data-wishlist="${escapeHtml(product.sku)}" aria-pressed="${state.wishlistSkus.includes(product.sku)}">${state.wishlistSkus.includes(product.sku) ? '♥ Saved to Wishlist' : '♡ Add to Wishlist'}</button><a class="btn secondary" href="${whatsappLink(`Hello PahadiKiltu, I would like to ask about ${product.name}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div>${details ? `<section class="product-detail-facts"><h2>Product details</h2><ul>${details}</ul></section>` : ''}</div></section><section class="product-reviews-section"><div class="product-section-heading"><div><p class="eyebrow">Verified customer feedback</p><h2>Ratings &amp; Reviews</h2><p>${escapeHtml(ratingSummary)}</p></div></div>${reviewList || reviewEmpty}<details class="product-review-form-details"><summary>Write a review</summary><p>Use your order number and checkout phone number to verify your purchase. Reviews appear after store approval.</p><form class="contact-form" id="product-review-form" data-review-sku="${escapeHtml(product.sku)}"><label>Display name<input name="displayName" maxlength="60" required></label><label>Order number<input name="orderId" maxlength="40" required></label><label>Checkout phone number<input name="phone" type="tel" maxlength="30" required></label><label>Rating<select name="rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Poor</option><option value="1">1 — Very poor</option></select></label><label>Review title<input name="title" maxlength="100" required></label><label>Your review<textarea name="comment" rows="4" maxlength="1000" required></textarea></label><button type="submit" class="btn primary">Submit for approval</button></form></details></section>${relatedProducts.length ? `<section class="related-products-section"><div class="product-section-heading"><div><p class="eyebrow">You may also like</p><h2>Related products</h2></div></div><div class="catalog-product-grid">${relatedProducts.map(productCard).join('')}</div></section>` : ''}</div>`
 }
 
 function wishlistPage() {
@@ -598,11 +670,10 @@ function wishlistPage() {
 }
 
 function accountPage() {
-  const orderRows = state.orderHistory.map((order) => `<article class="order-history-card"><h3>${escapeHtml(order.orderId)}</h3><p>${escapeHtml(order.createdAt || '')}</p><p>${escapeHtml(order.paymentMethod || '').toUpperCase()} · ${escapeHtml(order.fulfillmentStatus || order.status || 'processing')}</p><p class="item-price">₹${Number(order.total || 0).toFixed(2)}</p></article>`).join('')
   const tracked = state.trackedOrder
-    ? `<article class="tracked-order-card"><h2>Order ${escapeHtml(state.trackedOrder.orderId)}</h2><p><strong>Status:</strong> ${escapeHtml(state.trackedOrder.fulfillmentStatus)}</p><p><strong>Payment:</strong> ${escapeHtml(state.trackedOrder.paymentStatus)}</p><p><strong>Placed:</strong> ${escapeHtml(state.trackedOrder.createdAt)}</p>${state.trackedOrder.trackingReference ? `<p><strong>Tracking reference:</strong> ${escapeHtml(state.trackedOrder.trackingReference)}</p>` : ''}<ul>${state.trackedOrder.items.map((item) => `<li>${escapeHtml(item.name)} — ${formatQuantity(item.quantity)}</li>`).join('')}</ul></article>`
+    ? `<article class="tracked-order-card"><h2>Order ${escapeHtml(state.trackedOrder.orderId)}</h2><p><strong>Status:</strong> ${escapeHtml(state.trackedOrder.fulfillmentStatus)}</p><p><strong>Payment:</strong> ${escapeHtml(state.trackedOrder.paymentStatus)}</p><p><strong>Placed:</strong> ${escapeHtml(state.trackedOrder.createdAt)}</p>${state.trackedOrder.trackingReference ? `<p><strong>Tracking reference:</strong> ${escapeHtml(state.trackedOrder.trackingReference)}</p>` : ''}<ul>${state.trackedOrder.items.map((item) => `<li>${escapeHtml(item.name)}${item.variantLabel ? ` — ${escapeHtml(item.variantLabel)}` : ''} — ${formatQuantity(item.quantity, item.unit)}</li>`).join('')}</ul></article>`
     : ''
-  return `<div class="account-page-layout"><section class="page-card section-block"><p class="eyebrow">My Account</p><h1>Track an order</h1><p>No customer sign-in is required. Enter the order number and the phone number used at checkout.</p><form class="contact-form" id="track-order-form"><label>Order number<input name="orderId" required maxlength="40" autocomplete="off"></label><label>Checkout phone number<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label><button type="submit" class="btn primary">Track order</button></form><p id="track-order-error" class="form-error" role="alert" hidden></p>${tracked}</section><section class="page-card section-block"><h2>Recent orders on this device</h2>${orderRows || '<p>Orders placed on this device will appear here. Use order tracking to check any order.</p>'}</section></div>`
+  return `<div class="account-page-layout"><section class="page-card section-block"><p class="eyebrow">My Account</p><h1>Track an order</h1><p>No customer sign-in is required. Order status is looked up from the store using the order number and checkout phone number.</p><form class="contact-form" id="track-order-form"><label>Order number<input name="orderId" required maxlength="40" autocomplete="off"></label><label>Checkout phone number<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label><button type="submit" class="btn primary">Track order</button></form><p id="track-order-error" class="form-error" role="alert" hidden></p>${tracked}</section></div>`
 }
 
 async function loadProductReviews(sku) {
@@ -665,16 +736,21 @@ function cartPage() {
   const { subtotal, shipping, gst, total } = cartTotals()
   const items = state.cartItems.length ? `<div class="cart-item-list">${state.cartItems.map((item) => {
     const product = allProducts.find((entry) => entry.sku === item.sku)
-    const stock = Number(product?.availableQuantity) || 0
+    const variant = item.variantId ? product?.variants?.find((entry) => entry.id === item.variantId) : null
+    const isPiece = item.unit === 'piece'
+    const stock = Number(isPiece ? variant?.availableQuantity : product?.availableQuantity) || 0
+    const step = isPiece ? 1 : 0.5
     const unavailable = !product || product.isAvailable === false
-    return `<article class="cart-item-card"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><div class="cart-item-content"><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.categoryName)}</p><p class="item-price">${escapeHtml(item.price)}</p><p>${unavailable ? 'Currently unavailable' : `${formatQuantity(stock)} currently available`}</p><div class="qty-controls"><button type="button" aria-label="Remove one 500 gram pack of ${escapeHtml(item.name)}" data-decrease="${escapeHtml(item.id)}">−</button><span>${formatQuantity(item.quantity)}</span><button type="button" aria-label="Add one 500 gram pack of ${escapeHtml(item.name)}" data-increase="${escapeHtml(item.id)}" ${unavailable || item.quantity + 0.5 > stock || item.quantity + 0.5 > 99 ? 'disabled' : ''}>+</button></div></div><button type="button" class="remove-btn" data-remove="${escapeHtml(item.id)}">Remove</button></article>`
+    return `<article class="cart-item-card"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"><div class="cart-item-content"><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.categoryName)}</p>${item.variantLabel ? `<p>Size · colour · material: ${escapeHtml(item.variantLabel)}</p>` : ''}<p class="item-price">${escapeHtml(item.price)}</p><p>${unavailable ? 'Currently unavailable' : `${formatQuantity(stock, item.unit)} currently available`}</p><div class="qty-controls"><button type="button" aria-label="Remove one ${isPiece ? 'item' : '500 gram pack'} of ${escapeHtml(item.name)}" data-decrease="${escapeHtml(item.id)}">−</button><span>${formatQuantity(item.quantity, item.unit)}</span><button type="button" aria-label="Add one ${isPiece ? 'item' : '500 gram pack'} of ${escapeHtml(item.name)}" data-increase="${escapeHtml(item.id)}" ${unavailable || item.quantity + step > stock || item.quantity + step > 99 ? 'disabled' : ''}>+</button></div></div><button type="button" class="remove-btn" data-remove="${escapeHtml(item.id)}">Remove</button></article>`
   }).join('')}</div><div class="bill-breakdown"><p><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></p><p><span>Delivery charge</span><span>₹${shipping.toFixed(2)}</span></p><p><span>GST (5%)</span><span>₹${gst.toFixed(2)}</span></p><p class="cart-total"><span>Total</span><span>₹${total.toFixed(2)}</span></p><p class="delivery-estimate">Delivery timing and service area are confirmed for your address.</p></div>` : '<p>Your cart is empty. Add products to place an order.</p>'
-  const history = state.orderHistory.length ? `<div class="order-history-list">${state.orderHistory.map((order) => `<article class="order-history-card"><h3>${order.orderId}</h3><p>${order.createdAt}</p><p>Customer: ${escapeHtml(order.customerName)}</p><p>Items: ${order.items?.reduce((count, item) => count + item.quantity, 0) ?? order.itemCount}</p><p>Payment: ${order.paymentMethod.toUpperCase()} — ${escapeHtml(order.status)}</p><p class="item-price">Total: ₹${order.total}</p></article>`).join('')}</div>` : '<p>No previous orders yet.</p>'
   const exceedsStock = state.cartItems.some((item) => {
     const product = allProducts.find((entry) => entry.sku === item.sku)
-    return product?.isAvailable === false || item.quantity > (Number(product?.availableQuantity) || 0) || item.quantity > 99
+    const stock = item.variantId
+      ? Number(product?.variants?.find((variant) => variant.id === item.variantId)?.availableQuantity) || 0
+      : Number(product?.availableQuantity) || 0
+    return !product || product.isAvailable === false || item.quantity > stock || item.quantity > 99
   })
-  return `<div class="products-layout"><section class="page-card section-block"><h1>Your Cart</h1>${items}</section><section class="page-card section-block"><h2>Checkout</h2><p class="checkout-delivery-note">Delivery: ₹49 per order, plus 5% GST. Choose Cash on Delivery or pay securely with UPI. UPI is provided by Razorpay; the store must configure Razorpay keys to enable it.</p><form class="contact-form" id="order-form"><label for="order-name">Full Name</label><input id="order-name" name="name" autocomplete="name" required><label for="order-phone">Phone Number</label><input id="order-phone" name="phone" type="tel" autocomplete="tel" required><label for="order-address">Delivery Address</label><textarea id="order-address" name="address" rows="4" autocomplete="street-address" required></textarea><fieldset class="payment-method-options"><legend>Payment method</legend><label><input name="paymentMethod" type="radio" value="cod" checked> Cash on Delivery</label><label><input name="paymentMethod" type="radio" value="upi"> UPI</label></fieldset><button type="submit" ${state.cartItems.length && !exceedsStock ? '' : 'disabled'}>Buy Now — COD</button></form>${exceedsStock ? '<p role="alert">Some products are unavailable or your cart quantity exceeds current stock. Update or remove products before ordering.</p>' : ''}<p class="form-success" id="order-success" hidden></p></section><section class="page-card section-block"><h2>Order History</h2>${history}</section></div>`
+  return `<div class="products-layout"><section class="page-card section-block"><h1>Your Cart</h1>${items}</section><section class="page-card section-block"><h2>Checkout</h2><p class="checkout-delivery-note">Delivery: ₹49 per order, plus 5% GST. Choose Cash on Delivery or pay securely with UPI. UPI is provided by Razorpay; the store must configure Razorpay keys to enable it.</p><form class="contact-form" id="order-form"><label for="order-name">Full Name</label><input id="order-name" name="name" autocomplete="name" required><label for="order-phone">Phone Number</label><input id="order-phone" name="phone" type="tel" autocomplete="tel" required><label for="order-address">Delivery Address</label><textarea id="order-address" name="address" rows="4" autocomplete="street-address" required></textarea><fieldset class="payment-method-options"><legend>Payment method</legend><label><input name="paymentMethod" type="radio" value="cod" checked> Cash on Delivery</label><label><input name="paymentMethod" type="radio" value="upi"> UPI</label></fieldset><button type="submit" ${state.cartItems.length && !exceedsStock ? '' : 'disabled'}>Buy Now — COD</button></form>${exceedsStock ? '<p role="alert">Some products are unavailable or your cart quantity exceeds current stock. Update or remove products before ordering.</p>' : ''}<p class="form-success" id="order-success" hidden></p><p>Order details are stored securely by the store. Track a placed order from My Account using its order number and checkout phone.</p></section></div>`
 }
 
 function contactPage() {
@@ -682,7 +758,7 @@ function contactPage() {
   const email = content.email || 'hello@pahadikiltu.com'
   const phone = content.phone || '7018777497'
   const address = content.address || 'Karal, Kotkhai, Shimla, Himachal Pradesh'
-  return `<section class="page-card section-block contact-page"><h1>${escapeHtml(content.title || 'Contact Us')}</h1><div class="contact-details"><p>Email: <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p><p>Phone: <a href="tel:+91${escapeHtml(phone)}">${escapeHtml(phone)}</a></p><p>WhatsApp: <a class="btn primary whatsapp-link" href="${whatsappLink('Hello PahadiKiltu, I would like to get in touch.')}" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></p><p>Address: ${escapeHtml(address)}</p></div><form class="contact-form" id="contact-form"><label for="name">Name</label><input id="name" name="name" required><label for="email">Email</label><input id="email" name="email" type="email" required><label for="message">Message</label><textarea id="message" name="message" rows="4" required></textarea><button type="submit">Send Message</button></form><p class="form-success" id="contact-success" hidden>Thank you for contacting PahadiKiltu. We will reach out soon.</p></section>${renderCmsPageSections('contact')}`
+  return `<section class="page-card section-block contact-page"><h1>${escapeHtml(content.title || 'Contact Us')}</h1><div class="contact-details"><p>Email: <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p><p>Phone: <a href="tel:+91${escapeHtml(phone)}">${escapeHtml(phone)}</a></p><p>WhatsApp: <a class="btn primary whatsapp-link" href="${whatsappLink('Hello PahadiKiltu, I would like to get in touch.')}" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></p><p>Address: ${escapeHtml(address)}</p></div><form class="contact-form" id="contact-form"><label for="name">Name</label><input id="name" name="name" required><label for="email">Email</label><input id="email" name="email" type="email" required><label for="message">Message</label><textarea id="message" name="message" rows="4" required></textarea><button type="submit">Send Message</button></form><p class="form-success" id="contact-success" hidden>Thank you for contacting PahadiKiltu. We will reach out soon.</p><p class="form-error" id="contact-error" role="alert" hidden></p></section>${renderCmsPageSections('contact')}`
 }
 
 function adminBlogStoryRow(story = {}) {
@@ -727,7 +803,7 @@ function adminPage() {
     return `<article class="admin-product-card" data-admin-product-card data-product-search="${escapeHtml(`${product.name} ${product.categoryName}`.toLowerCase())}" data-product-category="${escapeHtml(product.categorySlug)}"><div class="admin-product-preview"><img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" loading="lazy"><span>${product.isAvailable ? 'Available' : 'Currently unavailable'}</span></div><div class="admin-product-editor"><p class="admin-card-eyebrow">${escapeHtml(product.categoryName)}</p><h3>${escapeHtml(product.name)}</h3><form class="contact-form admin-product-form" data-admin-product-form data-sku="${escapeHtml(product.sku)}"><label>Product name<input name="name" value="${escapeHtml(product.name)}" maxlength="100" required></label><label>Description<textarea name="info" rows="3" maxlength="500" required>${escapeHtml(product.info)}</textarea></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" value="${product.priceInRupees}" required></label><details class="admin-product-details"><summary>Origin, ingredients and product info</summary><div class="admin-content-grid"><label>Origin (only if verified)<input name="origin" value="${escapeHtml(product.origin || '')}" maxlength="120"></label><label class="admin-content-full">Ingredients<textarea name="ingredients" rows="2" maxlength="1000">${escapeHtml(product.ingredients || '')}</textarea></label><label class="admin-content-full">Nutrition<textarea name="nutrition" rows="2" maxlength="1000">${escapeHtml(product.nutrition || '')}</textarea></label><label>Storage instructions<input name="storageInstructions" value="${escapeHtml(product.storageInstructions || '')}" maxlength="500"></label><label>Shipping information<input name="shippingInfo" value="${escapeHtml(product.shippingInfo || '')}" maxlength="500"></label><label>Return/refund policy<input name="returnPolicy" value="${escapeHtml(product.returnPolicy || '')}" maxlength="500"></label><label class="admin-content-full">Additional product image URLs (one HTTPS URL per line, up to 8)<textarea name="galleryImages" rows="3" maxlength="16000">${escapeHtml((product.galleryImages || []).join('\n'))}</textarea></label></div></details><label class="admin-product-availability"><input name="isAvailable" type="checkbox" ${product.isAvailable ? 'checked' : ''}><span>Available for orders</span></label><button type="submit" class="btn primary">Save product changes</button></form><form class="admin-image-upload-form" data-admin-image-form data-target="${escapeHtml(imageTarget)}"><label class="admin-file-label">Change product photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn secondary">Upload photo</button></form>${managedImage?.customized ? `<button type="button" class="remove-btn" data-admin-image-delete="${escapeHtml(imageTarget)}">Restore default photo</button>` : ''}<button type="button" class="remove-btn admin-product-remove" data-admin-product-delete="${escapeHtml(product.sku)}">Remove product</button></div></article>`
   }).join('')
   const photoStoryCards = state.adminPhotoStories.map((story) => `<article class="admin-image-card"><img src="${escapeHtml(story.image)}" alt="${escapeHtml(story.title)}" loading="lazy"><div><h3>${escapeHtml(story.title)}</h3><p>${escapeHtml(story.label)}</p><button type="button" class="remove-btn" data-admin-photo-delete="${escapeHtml(story.id)}">Remove photo story</button></div></article>`).join('')
-  const orderCards = state.adminOrders.map((order) => `<article class="admin-order-card"><div><p class="admin-card-eyebrow">${escapeHtml(order.createdAt || '')}</p><h3>${escapeHtml(order.orderId)} · ${escapeHtml(order.customerName)}</h3><p>${escapeHtml(order.phone)} · ${escapeHtml(order.address)}</p><p>${order.items.map((item) => `${escapeHtml(item.name)} (${formatQuantity(item.quantity)})`).join(', ')}</p><p>${escapeHtml(order.paymentStatus)} · ₹${Number(order.total || 0).toFixed(2)}</p></div><form class="admin-order-form" data-admin-order-form data-order-id="${escapeHtml(order.orderId)}"><label>Fulfillment status<select name="fulfillmentStatus">${['processing', 'packed', 'shipped', 'delivered'].map((status) => `<option value="${status}" ${status === order.fulfillmentStatus ? 'selected' : ''}>${status.replace(/^./, (letter) => letter.toUpperCase())}</option>`).join('')}</select></label><label>Tracking reference<input name="trackingReference" value="${escapeHtml(order.trackingReference)}" maxlength="100" placeholder="Optional"></label><button type="submit" class="btn secondary">Save status</button></form></article>`).join('')
+  const orderCards = state.adminOrders.map((order) => `<article class="admin-order-card"><div><p class="admin-card-eyebrow">${escapeHtml(order.createdAt || '')}</p><h3>${escapeHtml(order.orderId)} · ${escapeHtml(order.customerName)}</h3><p>${escapeHtml(order.phone)} · ${escapeHtml(order.address)}</p><p>${order.items.map((item) => `${escapeHtml(item.name)}${item.variantLabel ? ` — ${escapeHtml(item.variantLabel)}` : ''} (${formatQuantity(item.quantity, item.unit)})`).join(', ')}</p><p>${escapeHtml(order.paymentStatus)} · ₹${Number(order.total || 0).toFixed(2)}</p></div><form class="admin-order-form" data-admin-order-form data-order-id="${escapeHtml(order.orderId)}"><label>Fulfillment status<select name="fulfillmentStatus">${['processing', 'packed', 'shipped', 'delivered'].map((status) => `<option value="${status}" ${status === order.fulfillmentStatus ? 'selected' : ''}>${status.replace(/^./, (letter) => letter.toUpperCase())}</option>`).join('')}</select></label><label>Tracking reference<input name="trackingReference" value="${escapeHtml(order.trackingReference)}" maxlength="100" placeholder="Optional"></label><button type="submit" class="btn secondary">Save status</button></form></article>`).join('')
   const reviewCards = state.adminReviews.map((review) => `<article class="admin-review-card"><p class="admin-card-eyebrow">${escapeHtml(review.sku)} · ${escapeHtml(review.orderId)}</p><h3>${escapeHtml(review.title)} · ${review.rating}/5</h3><p>${escapeHtml(review.comment)}</p><p>By ${escapeHtml(review.displayName)} · ${escapeHtml(review.createdAt)}</p><div class="admin-blog-story-actions"><button type="button" class="btn primary" data-admin-review-id="${escapeHtml(review.id)}" data-admin-review-approved="true">Approve</button><button type="button" class="remove-btn" data-admin-review-id="${escapeHtml(review.id)}" data-admin-review-approved="false">Reject</button></div></article>`).join('')
   const content = state.adminContent
   const storyContent = content?.story || defaultStoryContent
@@ -746,6 +822,7 @@ function adminPage() {
   const blockRows = (content?.customBlocks || []).map((block, index) => `<article class="admin-content-block"><label>Title<input name="blockTitle${index}" value="${escapeHtml(block.title)}" maxlength="160"></label><label>Text<textarea name="blockText${index}" rows="3" maxlength="1000">${escapeHtml(block.text)}</textarea></label><label>Image URL<input name="blockImage${index}" value="${escapeHtml(block.image)}" maxlength="2000"></label><label>Button label<input name="blockButton${index}" value="${escapeHtml(block.buttonLabel)}" maxlength="60"></label><label>Button link<input name="blockPath${index}" value="${escapeHtml(block.path)}" maxlength="500"></label><label class="admin-product-availability"><input name="blockEnabled${index}" type="checkbox" ${block.enabled !== false ? 'checked' : ''}><span>Visible</span></label><button type="button" class="remove-btn" data-remove-block="${index}">Remove block</button></article>`).join('')
   const contentPanel = `<section class="page-card section-block admin-panel" data-admin-panel="content" ${activeTab !== 'content' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Website content</h2><p>Edit brand text, navigation, homepage sections and custom blocks.</p></div></div><form class="contact-form admin-content-form" id="admin-content-form"><h3>Brand and navigation</h3><div class="admin-content-grid"><label>Brand name<input name="brandName" value="${escapeHtml(content?.brandName || 'PahadiKiltu')}" maxlength="60"></label><label>Footer text<input name="footerText" value="${escapeHtml(content?.footerText || 'Freshness Delivered Daily.')}" maxlength="120"></label><label>WhatsApp number<input name="whatsappNumber" value="${escapeHtml(content?.whatsappNumber || '917018777497')}" maxlength="20"></label><label>Default WhatsApp message<input name="whatsappDefaultMessage" value="${escapeHtml(content?.whatsappDefaultMessage || '')}" maxlength="300"></label></div><h3>Navigation links</h3><div id="admin-navigation-editor">${navigationRows}</div><button type="button" class="btn secondary" id="admin-add-navigation">Add navigation link</button><h3>Homepage hero</h3><div class="admin-content-grid"><label>Eyebrow<input name="homeEyebrow" value="${escapeHtml(content?.home?.eyebrow || '')}" maxlength="100"></label><label>Title<input name="homeTitle" value="${escapeHtml(content?.home?.title || '')}" maxlength="160"></label><label>Assurance<input name="homeAssurance" value="${escapeHtml(content?.home?.assurance || '')}" maxlength="180"></label><label>Origin<input name="homeOrigin" value="${escapeHtml(content?.home?.origin || '')}" maxlength="180"></label><label class="admin-content-full">Description<textarea name="homeDescription" rows="3" maxlength="500">${escapeHtml(content?.home?.description || '')}</textarea></label></div><h3>About page</h3><div class="admin-content-grid"><label>Eyebrow<input name="aboutEyebrow" value="${escapeHtml(content?.about?.eyebrow || '')}" maxlength="100"></label><label>Title<input name="aboutTitle" value="${escapeHtml(content?.about?.title || '')}" maxlength="160"></label><label class="admin-content-full">Paragraphs (one per line)<textarea name="aboutParagraphs" rows="5" maxlength="2000">${escapeHtml((content?.about?.paragraphs || []).join('\n'))}</textarea></label></div><h3>Contact page</h3><div class="admin-content-grid"><label>Title<input name="contactTitle" value="${escapeHtml(content?.contact?.title || '')}" maxlength="100"></label><label>Email<input name="contactEmail" type="email" value="${escapeHtml(content?.contact?.email || '')}" maxlength="160"></label><label>Phone<input name="contactPhone" value="${escapeHtml(content?.contact?.phone || '')}" maxlength="30"></label><label>Address<input name="contactAddress" value="${escapeHtml(content?.contact?.address || '')}" maxlength="240"></label></div><h3>Homepage sections</h3><div class="admin-section-grid">${sectionOptions}</div><h3>Custom homepage blocks</h3><div id="admin-custom-blocks">${blockRows}</div><button type="button" class="btn secondary" id="admin-add-block">Add custom block</button><button type="submit" class="btn primary">Save website content</button></form></section>`
   const editableContentPanel = contentPanel
+    .replace('<h3>Navigation links</h3>', '<h3>Social profiles</h3><div class="admin-content-grid"><label>Instagram profile URL<input name="instagramUrl" type="url" value="' + escapeHtml(content?.instagramUrl || '') + '" maxlength="500" placeholder="https://www.instagram.com/your-profile"></label><label>Facebook profile URL<input name="facebookUrl" type="url" value="' + escapeHtml(content?.facebookUrl || '') + '" maxlength="500" placeholder="https://www.facebook.com/your-page"></label></div><p>Only enter your official HTTPS profile links; empty fields stay hidden in the footer.</p><h3>Navigation links</h3>')
     .replace('<h3>Homepage hero</h3>', '<details class="admin-page-editor" open><summary>Home page</summary><h4>Homepage hero</h4>')
     .replace('<h3>About page</h3>', `${adminPageSectionsEditor('home', content)}</details><details class="admin-page-editor"><summary>About page</summary><h4>About page content</h4>`)
     .replace('<h3>Contact page</h3>', `${aboutHighlightsEditor}${adminPageSectionsEditor('about', content)}</details>${storyEditor}${blogEditor}${farmEditor}<details class="admin-page-editor"><summary>Contact page</summary><h4>Contact information</h4>`)
@@ -767,6 +844,7 @@ function pageContent(path) {
   if (path === '/wishlist') return wishlistPage()
   if (path === '/account') return accountPage()
   if (path === '/contact-us') return contactPage()
+  if (['/shipping', '/returns', '/privacy', '/terms'].includes(path)) return policyPage(path)
   if (path === '/admin') return adminPage()
   return homePage()
 }
@@ -777,7 +855,12 @@ function render() {
   const path = window.location.pathname
   const brandName = state.siteContent?.brandName || 'PahadiKiltu'
   const footerText = state.siteContent?.footerText || 'Freshness Delivered Daily.'
-  root.innerHTML = `<div class="site-shell">${header()}<main class="site-main">${pageContent(path)}</main><footer class="site-footer"><p>© ${new Date().getFullYear()} ${escapeHtml(brandName)}. ${escapeHtml(footerText)}</p></footer></div><a class="floating-whatsapp" href="${whatsappLink(state.siteContent?.whatsappDefaultMessage || 'Hello PahadiKiltu, I have a question about an order.')}" target="_blank" rel="noopener noreferrer" aria-label="Contact ${escapeHtml(brandName)} on WhatsApp">WhatsApp</a><div id="toast-container" aria-live="polite"></div>`
+  const socialLinks = [
+    state.siteContent?.instagramUrl ? `<a href="${escapeHtml(state.siteContent.instagramUrl)}" target="_blank" rel="noopener noreferrer">Instagram</a>` : '',
+    state.siteContent?.facebookUrl ? `<a href="${escapeHtml(state.siteContent.facebookUrl)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : '',
+  ].filter(Boolean).join('')
+  const footer = `<footer class="site-footer"><div class="site-footer-content"><div><h2>${escapeHtml(brandName)}</h2><p>Bringing Himachal closer to you.</p><div class="site-footer-links">${link('/about', 'About Us')}${link('/our-story', 'Our Story')}${link('/contact-us', 'Contact Us')}</div></div><div><h3>Customer information</h3><div class="site-footer-links">${link('/shipping', 'Shipping & Delivery')}${link('/returns', 'Returns & Refunds')}${link('/privacy', 'Privacy')}${link('/terms', 'Terms & Conditions')}</div></div><div><h3>Connect</h3><div class="site-footer-links"><a href="${whatsappLink(state.siteContent?.whatsappDefaultMessage || 'Hello PahadiKiltu, I have a question.')}" target="_blank" rel="noopener noreferrer">WhatsApp support</a>${socialLinks || '<span>Social profiles coming soon</span>'}</div></div></div><p class="site-footer-copyright">© ${new Date().getFullYear()} ${escapeHtml(brandName)}. ${escapeHtml(footerText)}</p></footer>`
+  root.innerHTML = `<div class="site-shell">${header()}<main class="site-main">${pageContent(path)}</main>${footer}</div><a class="floating-whatsapp" href="${whatsappLink(state.siteContent?.whatsappDefaultMessage || 'Hello PahadiKiltu, I have a question about an order.')}" target="_blank" rel="noopener noreferrer" aria-label="Contact ${escapeHtml(brandName)} on WhatsApp">WhatsApp</a><div id="toast-container" aria-live="polite"></div>`
   if (path === '/admin') addAdminStockFields()
   updatePageMetadata(path)
   const search = document.querySelector('#product-search')
@@ -819,17 +902,54 @@ function render() {
 }
 
 function addAdminStockFields() {
+  const panelDescription = document.querySelector('[data-admin-panel="products"] .admin-panel-heading p')
+  if (panelDescription) panelDescription.textContent = 'Food prices and stock are per kilogram; clothing is managed by size, colour, material and per-item stock.'
   const createGrid = document.querySelector('#admin-product-create-form .admin-product-create-grid')
-  createGrid?.insertAdjacentHTML('beforeend', '<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="0" required></label>')
+  if (createGrid) {
+    const priceLabel = createGrid.querySelector('[name="priceInRupees"]')?.closest('label')
+    if (priceLabel) priceLabel.dataset.adminKgField = ''
+    createGrid.insertAdjacentHTML('beforeend', '<label data-admin-kg-field>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="0" required></label><label data-admin-variants-field hidden>Clothing variants (one per line: size | colour | material | price ₹ | stock in items)<textarea name="variants" rows="4" placeholder="S | Forest green | Wool | 1499 | 3"></textarea></label>')
+  }
 
   for (const form of document.querySelectorAll('[data-admin-product-form]')) {
     const product = state.adminProducts.find((item) => item.sku === form.dataset.sku)
     const availability = form.querySelector('[name="isAvailable"]')?.closest('label')
     if (!product || !availability) continue
-    const stock = Number(product.availableQuantity) || 0
+    const isClothing = product.unit === 'piece'
+    if (isClothing) {
+      form.querySelector('[name="priceInRupees"]')?.closest('label')?.remove()
+      const variantText = (product.variants || []).map((variant) => [
+        variant.size,
+        variant.color,
+        variant.material,
+        variant.priceInRupees,
+        variant.availableQuantity,
+      ].join(' | ')).join('\n')
+      availability.insertAdjacentHTML('beforebegin', `<label data-admin-variants-field>Clothing variants (one per line: size | colour | material | price ₹ | stock in items)<textarea name="variants" rows="4" required placeholder="S | Forest green | Wool | 1499 | 3">${escapeHtml(variantText)}</textarea></label>`)
+    }
+    const stock = isClothing
+      ? (product.variants || []).reduce((total, variant) => total + (Number(variant.availableQuantity) || 0), 0)
+      : Number(product.availableQuantity) || 0
     const stockSummary = form.closest('.admin-product-card')?.querySelector('.admin-product-preview > span')
-    if (stockSummary) stockSummary.textContent = product.isAvailable && stock > 0 ? `${formatQuantity(stock)} in stock` : 'Out of stock'
-    availability.insertAdjacentHTML('beforebegin', `<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="${stock}" required></label>`)
+    if (stockSummary) stockSummary.textContent = product.isAvailable && stock > 0 ? `${formatQuantity(stock, product.unit)} in stock` : 'Out of stock'
+    if (!isClothing) availability.insertAdjacentHTML('beforebegin', `<label>Available quantity (kg)<input name="availableQuantity" type="number" min="0" max="100000" step="0.5" value="${stock}" required></label>`)
+  }
+  updateAdminProductUnitFields()
+}
+
+function updateAdminProductUnitFields() {
+  const createForm = document.querySelector('#admin-product-create-form')
+  if (!createForm) return
+  const isClothing = createForm.querySelector('[name="categorySlug"]')?.value === 'pahadi-clothing'
+  for (const field of createForm.querySelectorAll('[data-admin-kg-field]')) {
+    field.hidden = isClothing
+    const input = field.querySelector('input')
+    if (input) input.required = !isClothing
+  }
+  const variantsField = createForm.querySelector('[data-admin-variants-field]')
+  if (variantsField) {
+    variantsField.hidden = !isClothing
+    variantsField.querySelector('textarea').required = isClothing
   }
 }
 
@@ -885,25 +1005,37 @@ function findItem(reference) {
   return null
 }
 
-function addToCart(reference, replace = false, quantity = 1) {
+function addToCart(reference, replace = false, quantity = 1, variantId = '') {
   const found = findItem(reference)
   if (!found?.item) return false
-  const stock = Number(found.item.availableQuantity) || 0
+  const isPiece = found.item.unit === 'piece'
+  const variant = isPiece ? found.item.variants?.find((entry) => entry.id === variantId) : null
+  if (isPiece && !variant) {
+    showToast('Choose a clothing size, colour and material first.', 'error')
+    return false
+  }
+  const stock = Number(isPiece ? variant.availableQuantity : found.item.availableQuantity) || 0
   const requestedQuantity = Number(quantity)
-  if (!Number.isFinite(requestedQuantity) || requestedQuantity < 0.5 || requestedQuantity > 99 || !Number.isInteger(requestedQuantity * 2)) {
-    showToast('Choose a valid quantity in 500 g increments.', 'error')
+  if (!Number.isFinite(requestedQuantity) || requestedQuantity < (isPiece ? 1 : 0.5) || requestedQuantity > 99
+    || (isPiece ? !Number.isInteger(requestedQuantity) : !Number.isInteger(requestedQuantity * 2))) {
+    showToast(isPiece ? 'Choose a whole number of items.' : 'Choose a valid quantity in 500 g increments.', 'error')
     return false
   }
   const selectedQuantity = requestedQuantity
-  const existingQuantity = replace ? 0 : (state.cartItems.find((item) => item.id === reference)?.quantity || 0)
+  const cartId = isPiece ? `${reference}:${variant.id}` : reference
+  const existingQuantity = replace ? 0 : (state.cartItems.find((item) => item.id === cartId)?.quantity || 0)
   if (found.item.isAvailable === false || existingQuantity + selectedQuantity > stock) {
     const message = found.item.isAvailable === false
       ? 'This product is currently unavailable.'
-      : stock === 0 ? 'This product is out of stock.' : `Only ${stock - existingQuantity} kg of this product are available.`
+      : stock === 0
+        ? 'This product is out of stock.'
+        : isPiece
+          ? `Only ${stock - existingQuantity} items of this variant are available.`
+          : `Only ${stock - existingQuantity} kg of this product are available.`
     showToast(message, 'error')
     return false
   }
-  const newItem = itemWithCartData(found.item, found.category.name, selectedQuantity)
+  const newItem = itemWithCartData(found.item, found.category.name, selectedQuantity, variant)
   if (replace) state.cartItems = [newItem]
   else {
     const existing = state.cartItems.find((item) => item.id === newItem.id)
@@ -918,11 +1050,17 @@ function addToCart(reference, replace = false, quantity = 1) {
 function selectedProductQuantity(button) {
   const details = button.closest('[data-product-detail]')
   if (details) {
+    const pieceCount = details.querySelector('[data-piece-count]')
+    if (pieceCount) return Number(pieceCount.value || 1)
     const packSize = Number(details.querySelector('[data-detail-weight]')?.value || 0.5)
     const packCount = Number(details.querySelector('[data-detail-pack-count]')?.value || 1)
     return packSize * packCount
   }
   return Number(button.closest('[data-product-card]')?.querySelector('[data-product-quantity]')?.value || 1)
+}
+
+function selectedProductVariant(button) {
+  return button.closest('[data-product-detail]')?.querySelector('[data-apparel-variant]')?.value || ''
 }
 
 function productDetailsFromForm(formData) {
@@ -1165,12 +1303,12 @@ document.addEventListener('click', (event) => {
   if (route) { event.preventDefault(); const label = route.textContent.trim(); navigate(route.getAttribute('href')); showToast(`Opening ${label}`); return }
   const add = event.target.closest('[data-add]')
   if (add) {
-    if (addToCart(add.dataset.add, false, selectedProductQuantity(add))) markClicked(add, 'Added to cart')
+    if (addToCart(add.dataset.add, false, selectedProductQuantity(add), selectedProductVariant(add))) markClicked(add, 'Added to cart')
     return
   }
   const buy = event.target.closest('[data-buy]')
   if (buy) {
-    if (addToCart(buy.dataset.buy, true, selectedProductQuantity(buy))) markClicked(buy, 'Opening checkout')
+    if (addToCart(buy.dataset.buy, true, selectedProductQuantity(buy), selectedProductVariant(buy))) markClicked(buy, 'Opening checkout')
     return
   }
   const farmFilter = event.target.closest('[data-farm-filter]')
@@ -1190,12 +1328,17 @@ document.addEventListener('click', (event) => {
   if (increase) {
     const item = state.cartItems.find((entry) => entry.id === increase.dataset.increase)
     const product = allProducts.find((entry) => entry.sku === item?.sku)
-    const stock = Number(product?.availableQuantity) || 0
-    if (!item || product?.isAvailable === false || item.quantity + 0.5 > stock || item.quantity + 0.5 > 99) {
-      showToast(product?.isAvailable === false ? 'This product is currently unavailable.' : `Only ${stock} kg of this product are available.`, 'error')
+    const stock = item?.variantId
+      ? Number(product?.variants?.find((variant) => variant.id === item.variantId)?.availableQuantity) || 0
+      : Number(product?.availableQuantity) || 0
+    const step = item?.unit === 'piece' ? 1 : 0.5
+    if (!item || product?.isAvailable === false || item.quantity + step > stock || item.quantity + step > 99) {
+      showToast(product?.isAvailable === false ? 'This product is currently unavailable.' : item?.unit === 'piece'
+        ? `Only ${stock} items of this variant are available.`
+        : `Only ${stock} kg of this product are available.`, 'error')
       return
     }
-    state.cartItems = state.cartItems.map((entry) => entry.id === increase.dataset.increase ? { ...entry, quantity: entry.quantity + 0.5 } : entry)
+    state.cartItems = state.cartItems.map((entry) => entry.id === increase.dataset.increase ? { ...entry, quantity: entry.quantity + step } : entry)
     saveState()
     render()
     showToast('Quantity increased')
@@ -1203,7 +1346,7 @@ document.addEventListener('click', (event) => {
   }
   const decrease = event.target.closest('[data-decrease]')
   if (decrease) {
-    state.cartItems = state.cartItems.map((item) => item.id === decrease.dataset.decrease ? { ...item, quantity: item.quantity - 0.5 } : item).filter((item) => item.quantity > 0)
+    state.cartItems = state.cartItems.map((item) => item.id === decrease.dataset.decrease ? { ...item, quantity: item.quantity - (item.unit === 'piece' ? 1 : 0.5) } : item).filter((item) => item.quantity > 0)
     saveState()
     render()
     showToast('Quantity decreased')
@@ -1336,7 +1479,28 @@ document.addEventListener('change', (event) => {
       if (Number(count.value) > max) count.value = String(Math.max(1, max))
     }
   }
+  if (event.target.matches('[data-apparel-variant]')) {
+    const purchase = event.target.closest('[data-product-detail]')
+    const option = event.target.selectedOptions[0]
+    const stock = Number(option?.dataset.stock) || 0
+    const count = purchase?.querySelector('[data-piece-count]')
+    const addButtons = purchase?.querySelectorAll('[data-add], [data-buy]') || []
+    const price = purchase?.querySelector('[data-detail-price]')
+    const stockLabel = purchase?.querySelector('[data-detail-stock]')
+    if (price) price.textContent = `₹${Number(option?.dataset.price) || 0}/item`
+    if (stockLabel) stockLabel.textContent = stock ? `${stock} ${stock === 1 ? 'item' : 'items'} available in this variant` : 'Currently unavailable'
+    if (count) {
+      count.max = String(stock || 1)
+      if (Number(count.value) > stock) count.value = String(Math.max(1, stock))
+      count.disabled = stock < 1
+    }
+    addButtons.forEach((button) => {
+      button.disabled = stock < 1
+      button.textContent = stock < 1 ? 'Unavailable' : button.dataset.buy ? 'Buy Now' : 'Add to Cart'
+    })
+  }
   if (event.target.matches('#admin-product-category')) applyAdminProductFilters()
+  if (event.target.matches('#admin-product-create-form [name="categorySlug"]')) updateAdminProductUnitFields()
   if (event.target.matches('#admin-image-type')) applyAdminImageFilters()
   if (event.target.matches('#order-form [name="paymentMethod"]')) {
     const button = document.querySelector('#order-form button[type="submit"]')
@@ -1546,6 +1710,8 @@ document.addEventListener('submit', async (event) => {
       footerText: formData.get('footerText'),
       whatsappNumber: formData.get('whatsappNumber'),
       whatsappDefaultMessage: formData.get('whatsappDefaultMessage'),
+      instagramUrl: formData.get('instagramUrl'),
+      facebookUrl: formData.get('facebookUrl'),
       navigation,
       hiddenHomeSections: allSections.filter((section) => !visibleSections.has(section)),
       home: {
@@ -1704,6 +1870,7 @@ document.addEventListener('submit', async (event) => {
           priceInRupees: Number(formData.get('priceInRupees')),
           categorySlug: formData.get('categorySlug'),
           availableQuantity: Number(formData.get('availableQuantity')),
+          variants: formData.get('variants') || undefined,
           ...productDetailsFromForm(formData),
         }),
       })
@@ -1740,6 +1907,7 @@ document.addEventListener('submit', async (event) => {
           priceInRupees: Number(formData.get('priceInRupees')),
           isAvailable: formData.has('isAvailable'),
           availableQuantity: Number(formData.get('availableQuantity')),
+          variants: formData.get('variants') || undefined,
           ...productDetailsFromForm(formData),
         }),
       })
@@ -1796,11 +1964,32 @@ document.addEventListener('submit', async (event) => {
   }
   if (event.target.id === 'contact-form') {
     event.preventDefault()
-    const formData = Object.fromEntries(new FormData(event.target))
-    await fetch(`${API_BASE_URL}/api/contact`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) }).catch(() => null)
-    event.target.reset()
-    document.querySelector('#contact-success').hidden = false
-    showToast('Message sent')
+    const form = event.target
+    const submitButton = form.querySelector('button[type="submit"]')
+    const successMessage = document.querySelector('#contact-success')
+    const errorMessage = document.querySelector('#contact-error')
+    submitButton.disabled = true
+    successMessage.hidden = true
+    errorMessage.hidden = true
+    try {
+      const formData = Object.fromEntries(new FormData(form))
+      const response = await fetch(`${API_BASE_URL}/api/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Your message could not be sent.')
+      form.reset()
+      successMessage.hidden = false
+      showToast('Message sent')
+    } catch (error) {
+      errorMessage.textContent = error.message || 'Your message could not be sent. Please try again.'
+      errorMessage.hidden = false
+      showToast(errorMessage.textContent, 'error')
+    } finally {
+      submitButton.disabled = false
+    }
   }
   if (event.target.id === 'order-form') {
     event.preventDefault()
@@ -1831,7 +2020,6 @@ document.addEventListener('submit', async (event) => {
         })
         const result = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(result.error || 'The payment reservation could not be released.')
-        updateOrderHistory(result.order)
         try {
           await loadCatalogImages()
         } catch (error) {
@@ -1858,7 +2046,11 @@ document.addEventListener('submit', async (event) => {
             phone: formData.phone,
             address: formData.address,
           },
-          items: state.cartItems.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+          items: state.cartItems.map((item) => ({
+            sku: item.sku,
+            quantity: item.quantity,
+            ...(item.variantId ? { variantId: item.variantId } : {}),
+          })),
           paymentMethod,
         }),
       })
@@ -1874,7 +2066,6 @@ document.addEventListener('submit', async (event) => {
 
       pendingOrder = order
       checkoutDetails = result.checkout
-      updateOrderHistory(order)
       const checkout = new window.Razorpay({
         key: checkoutDetails.keyId,
         amount: checkoutDetails.amount,

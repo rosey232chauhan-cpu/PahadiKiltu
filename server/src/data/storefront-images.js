@@ -10,6 +10,11 @@ export const storefrontImageTargets = [
     image: 'https://images.unsplash.com/photo-1570913149827-d2ac84ab3f9a?auto=format&fit=crop&w=1920&q=80',
   },
   {
+    target: 'storefront:home-hero',
+    label: 'Home — Himalayan hero image',
+    image: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2000&q=85',
+  },
+  {
     target: 'storefront:home-walnuts',
     label: 'Home — local walnuts',
     image: 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=800&q=80',

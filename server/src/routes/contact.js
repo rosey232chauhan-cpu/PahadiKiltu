@@ -18,7 +18,8 @@ router.post('/', async (req, res) => {
       message: String(message).trim().slice(0, 2000),
       createdAt: new Date().toISOString(),
     })
-  } catch {
+  } catch (error) {
+    console.error('Unable to save contact message:', error)
     return res.status(500).json({ error: 'Message could not be saved.' })
   }
   res.status(201).json({ success: true, id: entry.id })

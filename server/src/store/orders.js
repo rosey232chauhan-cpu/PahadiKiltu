@@ -96,12 +96,6 @@ export async function getOrderByRazorpayOrderId(razorpayOrderId) {
   return orders.find((entry) => entry.razorpayOrderId === razorpayOrderId) ?? null
 }
 
-export async function listOrdersByPhone(phone) {
-  const orders = await readJson(ordersFile, [], 'pahaditokri-orders', 'orders')
-  const normalized = String(phone).replace(/\D/g, '')
-  return orders.filter((entry) => String(entry.phone).replace(/\D/g, '') === normalized)
-}
-
 export async function saveContactMessage(message) {
   const contacts = await readJson(contactsFile, [], 'pahaditokri-contacts', 'messages')
   contacts.unshift(message)

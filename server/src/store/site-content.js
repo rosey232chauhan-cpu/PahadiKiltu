@@ -15,6 +15,8 @@ export const defaultSiteContent = {
   footerText: 'Freshness Delivered Daily.',
   whatsappNumber: '917018777497',
   whatsappDefaultMessage: 'Hello PahadiKiltu, I have a question.',
+  instagramUrl: '',
+  facebookUrl: '',
   navigation: [
     { label: 'Home', path: '/' },
     { label: 'About', path: '/about' },
@@ -26,10 +28,10 @@ export const defaultSiteContent = {
     { label: 'Contact Us', path: '/contact-us' },
   ],
   home: {
-    eyebrow: 'From the hills to your home',
-    title: 'Welcome to PahadiKiltu',
-    description: 'Discover seasonal fruits, wholesome grains and everyday goodness from PahadiKiltu.',
-    assurance: 'Locally sourced • Fresh quality • Convenient delivery',
+    eyebrow: 'Taste · Tradition · Himachal',
+    title: 'The Goodness of Himachal, Delivered to Your Doorstep.',
+    description: 'Explore fresh mountain produce, traditional foods and authentic Pahadi clothing.',
+    assurance: 'A little piece of Himachal in every purchase.',
     origin: 'Based in Karal, Kotkhai, Shimla, Himachal Pradesh',
   },
   about: {
@@ -179,7 +181,16 @@ function mergeContent(saved = {}) {
   const savedAbout = saved.about && typeof saved.about === 'object' && !Array.isArray(saved.about) ? saved.about : {}
   const savedHome = saved.home && typeof saved.home === 'object' && !Array.isArray(saved.home) ? saved.home : {}
   const home = { ...defaultSiteContent.home, ...savedHome }
-  if (home.title === 'Freshness from the Hills, Delivered to Your Home.') home.title = 'Welcome to PahadiKiltu'
+  if (home.title === 'Freshness from the Hills, Delivered to Your Home.' || home.title === 'Welcome to PahadiKiltu') {
+    home.title = defaultSiteContent.home.title
+  }
+  if (home.eyebrow === 'From the hills to your home') home.eyebrow = defaultSiteContent.home.eyebrow
+  if (home.description === 'Discover seasonal fruits, wholesome grains and everyday goodness from PahadiKiltu.') {
+    home.description = defaultSiteContent.home.description
+  }
+  if (home.assurance === 'Locally sourced • Fresh quality • Convenient delivery') {
+    home.assurance = defaultSiteContent.home.assurance
+  }
   const boundedText = (value, fallback, maxLength) => typeof value === 'string' ? value.slice(0, maxLength) : fallback
   const storyParagraphs = (value, fallback) => Array.isArray(value)
     ? value.filter((paragraph) => typeof paragraph === 'string').slice(0, 20).map((paragraph) => paragraph.slice(0, 2000))
@@ -242,6 +253,8 @@ function mergeContent(saved = {}) {
   return {
     ...defaultSiteContent,
     ...saved,
+    instagramUrl: validateSocialUrl(saved.instagramUrl, 'instagram.com'),
+    facebookUrl: validateSocialUrl(saved.facebookUrl, 'facebook.com'),
     home,
     about: {
       ...defaultSiteContent.about,
@@ -289,6 +302,20 @@ function mergeContent(saved = {}) {
     customBlocks: Array.isArray(saved.customBlocks) ? saved.customBlocks : [],
     pages: pageSections,
   }
+}
+
+function validateSocialUrl(value, allowedDomain) {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  let url
+  try {
+    url = new URL(value.trim())
+  } catch {
+    throw new Error(`Enter a valid HTTPS ${allowedDomain} profile URL.`)
+  }
+  if (url.protocol !== 'https:' || !(url.hostname === allowedDomain || url.hostname.endsWith(`.${allowedDomain}`))) {
+    throw new Error(`Enter a valid HTTPS ${allowedDomain} profile URL.`)
+  }
+  return url.toString()
 }
 
 export async function getSiteContent() {

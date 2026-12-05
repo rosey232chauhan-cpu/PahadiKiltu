@@ -62,35 +62,46 @@ function applyOverrides(saved) {
     ...category,
     items: category.items
       .filter((item) => !removed.has(item.sku))
-      .map((item) => {
-        const changes = saved.overrides[item.sku] ?? {}
-        const priceInRupees = changes.priceInRupees ?? item.priceInRupees
-        return {
-          ...item,
-          ...changes,
-          priceInRupees,
-          price: `₹${priceInRupees}/kg`,
-          isAvailable: changes.isAvailable ?? true,
-          availableQuantity: changes.availableQuantity ?? item.availableQuantity ?? 0,
-        }
-      }),
+      .map((item) => applyProductChanges(item, saved.overrides[item.sku] ?? {})),
   }))
   for (const item of saved.added) {
     const category = categories.find((entry) => entry.slug === item.categorySlug)
     if (category && !removed.has(item.sku)) {
       const changes = saved.overrides[item.sku] ?? {}
-      const priceInRupees = changes.priceInRupees ?? item.priceInRupees
-      category.items.push({
-        ...item,
-        ...changes,
-        priceInRupees,
-        price: `₹${priceInRupees}/kg`,
-        isAvailable: changes.isAvailable ?? true,
-        availableQuantity: changes.availableQuantity ?? item.availableQuantity ?? 0,
-      })
+      category.items.push(applyProductChanges(item, changes))
     }
   }
   return categories
+}
+
+function applyProductChanges(item, changes) {
+  const product = { ...item, ...changes }
+  if (product.unit === 'piece') {
+    const variants = product.variants || []
+    const prices = variants.map((variant) => Number(variant.priceInRupees)).filter(Number.isFinite)
+    const priceInRupees = prices.length ? Math.min(...prices) : Number(product.priceInRupees) || 0
+    const priceRange = prices.length && Math.max(...prices) !== priceInRupees
+      ? `₹${priceInRupees}–₹${Math.max(...prices)}/item`
+      : `₹${priceInRupees}/item`
+    return {
+      ...product,
+      unit: 'piece',
+      priceInRupees,
+      price: priceRange,
+      variants,
+      availableQuantity: variants.reduce((total, variant) => total + (Number(variant.availableQuantity) || 0), 0),
+      isAvailable: changes.isAvailable ?? true,
+    }
+  }
+  const priceInRupees = changes.priceInRupees ?? item.priceInRupees
+  return {
+    ...product,
+    unit: 'kg',
+    priceInRupees,
+    price: `₹${priceInRupees}/kg`,
+    isAvailable: changes.isAvailable ?? true,
+    availableQuantity: changes.availableQuantity ?? item.availableQuantity ?? 0,
+  }
 }
 
 export async function getProductCatalog() {
@@ -113,6 +124,8 @@ export async function addCatalogProduct({
   priceInRupees,
   categorySlug,
   availableQuantity,
+  unit = 'kg',
+  variants = [],
   origin = '',
   ingredients = '',
   nutrition = '',
@@ -141,11 +154,13 @@ export async function addCatalogProduct({
       name,
       info,
       priceInRupees,
-      price: `₹${priceInRupees}/kg`,
+      price: unit === 'piece' ? `₹${priceInRupees}/item` : `₹${priceInRupees}/kg`,
       image: category.image,
       categorySlug,
       isAvailable: true,
       availableQuantity,
+      unit,
+      ...(unit === 'piece' ? { variants } : {}),
       origin,
       ingredients,
       nutrition,
@@ -167,10 +182,13 @@ export async function adjustCatalogStock(items, direction) {
     const productsBySku = new Map(catalog.flatMap((category) => category.items).map((item) => [item.sku, item]))
     const quantities = new Map()
     for (const item of items) {
-      quantities.set(item.sku, (quantities.get(item.sku) ?? 0) + item.quantity)
+      const entry = quantities.get(item.sku) || { quantity: 0, variants: new Map() }
+      if (item.variantId) entry.variants.set(item.variantId, (entry.variants.get(item.variantId) || 0) + item.quantity)
+      else entry.quantity += item.quantity
+      quantities.set(item.sku, entry)
     }
 
-    for (const [sku, quantity] of quantities) {
+    for (const [sku, adjustment] of quantities) {
       const product = productsBySku.get(sku)
       if (!product) throw new Error(`Unknown product: ${sku}`)
       if (direction < 0 && product.isAvailable === false) {
@@ -178,20 +196,46 @@ export async function adjustCatalogStock(items, direction) {
         error.code = 'OUT_OF_STOCK'
         throw error
       }
-      const stock = Number(product.availableQuantity) || 0
-      if (direction < 0 && quantity > stock) {
-        const error = new Error(`Only ${stock} kg of ${product.name} are available.`)
-        error.code = 'OUT_OF_STOCK'
-        throw error
+      if (product.unit === 'piece') {
+        if (adjustment.quantity > 0) throw new Error(`Product variant is required for ${sku}`)
+        for (const [variantId, quantity] of adjustment.variants) {
+          const variant = product.variants?.find((entry) => entry.id === variantId)
+          if (!variant) throw new Error(`Unknown product variant: ${sku}`)
+          const stock = Number(variant.availableQuantity) || 0
+          if (direction < 0 && quantity > stock) {
+            const error = new Error(`Only ${stock} ${stock === 1 ? 'item' : 'items'} of ${product.name} are available in that variant.`)
+            error.code = 'OUT_OF_STOCK'
+            throw error
+          }
+        }
+      } else {
+        if (adjustment.variants.size > 0) throw new Error(`Product does not have variants: ${sku}`)
+        const stock = Number(product.availableQuantity) || 0
+        if (direction < 0 && adjustment.quantity > stock) {
+          const error = new Error(`Only ${stock} kg of ${product.name} are available.`)
+          error.code = 'OUT_OF_STOCK'
+          throw error
+        }
       }
     }
 
-    for (const [sku, quantity] of quantities) {
+    for (const [sku, adjustment] of quantities) {
       const product = productsBySku.get(sku)
-      const stock = Number(product.availableQuantity) || 0
-      saved.overrides[sku] = {
-        ...saved.overrides[sku],
-        availableQuantity: stock + (direction * quantity),
+      if (product.unit === 'piece') {
+        saved.overrides[sku] = {
+          ...saved.overrides[sku],
+          variants: product.variants.map((variant) => ({
+            ...variant,
+            availableQuantity: (Number(variant.availableQuantity) || 0)
+              + (direction * (adjustment.variants.get(variant.id) || 0)),
+          })),
+        }
+      } else {
+        const stock = Number(product.availableQuantity) || 0
+        saved.overrides[sku] = {
+          ...saved.overrides[sku],
+          availableQuantity: stock + (direction * adjustment.quantity),
+        }
       }
     }
     await writeOverrides(saved)
