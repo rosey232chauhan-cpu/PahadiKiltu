@@ -47,6 +47,12 @@ The storefront includes an **Our Story** page at `/our-story`. Store admins can 
 
 The storefront includes **The Pahadi Journal** at `/blog`. Store admins can edit all page copy and add, remove, reorder, and update story cards under **Admin > Website content > Blog page**. Each story can include an image URL and accessible image description; up to 50 story cards are supported.
 
+## Editorial page sections and media
+
+Under **Admin > Website content**, the Home, About, Our Story, Blog, Farm Stories, and Contact sections each have a page editor. Add, edit, remove, and reorder text sections or photo/video galleries; each gallery supports up to 50 items, and each page supports up to 30 sections. Existing page-specific fields remain available for the homepage hero and layout, About highlights, Our Story copy, Blog stories, and Farm Stories introduction. About, Our Story, and other existing storefront photos can also be changed in **Admin > Website photos**.
+
+Gallery files can be uploaded directly: JPEG, PNG, WebP, or GIF images up to 2 MB, and MP4 or WebM videos up to 4 MB. Alternatively, enter a media URL. Uploads are staged until **Save website content** is selected; uploaded files no longer referenced by saved page content are removed. Managed video files support browser playback and seeking.
+
 ## Deploy to Netlify
 
 Connect this repository to Netlify. The included `netlify.toml` builds the Vite site to `dist`, deploys `netlify/functions/api.mjs` as the API, routes `/api/*` requests to that function, and sends other paths to the single-page app.
@@ -69,6 +75,8 @@ Test UPI checkout with Razorpay test keys before configuring live keys. Customer
 |--------|------|-------------|
 | GET | `/api/products` | Product catalog |
 | POST | `/api/admin/login` | Sign in with the configured admin account |
+| GET / PUT | `/api/admin/content` | Read or save editable storefront content (admin token required) |
+| POST | `/api/admin/page-media` | Upload an editorial page image or video (admin token required) |
 | GET | `/api/admin/images` | List storefront images (admin token required) |
 | POST | `/api/admin/images?target=product:<sku>` | Upload a product or category image (admin token required) |
 | DELETE | `/api/admin/images/:target` | Remove a custom image and restore the built-in image (admin token required) |
@@ -79,7 +87,7 @@ Test UPI checkout with Razorpay test keys before configuring live keys. Customer
 | GET | `/api/admin/photo-stories` | List custom homepage photo stories (admin token required) |
 | POST | `/api/admin/photo-stories?title=...&label=...&description=...` | Add a photo story with an image body (admin token required) |
 | DELETE | `/api/admin/photo-stories/:id` | Remove a custom photo story and its image (admin token required) |
-| GET | `/api/media/:imageId` | Serve an uploaded image |
+| GET | `/api/media/:imageId` | Serve an uploaded image or video; video supports byte-range playback |
 | POST | `/api/orders` | Create COD or online (Razorpay) order and reserve product stock |
 | POST | `/api/payments/verify` | Verify Razorpay payment signature |
 | POST | `/api/payments/cancel` | Cancel a pending UPI checkout and release reserved stock |

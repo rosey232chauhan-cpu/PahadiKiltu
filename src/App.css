@@ -3511,3 +3511,122 @@ a.is-clicked {
     flex: 1 1 auto;
   }
 }
+
+.cms-page-text,
+.cms-page-gallery {
+  border: 1px solid rgba(83, 101, 69, 0.19);
+  border-radius: 18px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--paper);
+  box-shadow: 0 10px 24px rgba(48, 62, 42, 0.06);
+}
+
+.cms-page-text h2,
+.cms-page-gallery h2 {
+  margin: 0.25rem 0 0.7rem;
+  color: var(--forest);
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.cms-page-text p:not(.eyebrow),
+.cms-page-gallery .section-heading p:not(.eyebrow) {
+  color: var(--muted);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.cms-page-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 1rem;
+}
+
+.cms-page-media-card {
+  overflow: hidden;
+  border: 1px solid #dce5d2;
+  border-radius: 14px;
+  background: #fffef9;
+}
+
+.cms-page-media-card > img,
+.cms-page-media-card > video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: #edf3e6;
+}
+
+.cms-page-media-card > div {
+  padding: 1rem;
+}
+
+.cms-page-media-card h3 {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--forest);
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.cms-page-media-card p:last-child {
+  margin-bottom: 0;
+  color: var(--muted);
+}
+
+.admin-page-editor {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #dce5d2;
+  border-radius: 14px;
+  background: #fffef9;
+}
+
+.admin-page-editor > summary {
+  color: var(--forest);
+  cursor: pointer;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.admin-page-editor[open] > summary {
+  margin-bottom: 1rem;
+}
+
+.admin-page-sections-editor {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid rgba(83, 101, 69, 0.19);
+  border-radius: 12px;
+  background: #f7f7ee;
+}
+
+.admin-page-section-row,
+.admin-page-media-row,
+.admin-about-highlight-row {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #dce5d2;
+  border-radius: 12px;
+  background: #fffef9;
+}
+
+.admin-page-media-row {
+  margin-left: clamp(0rem, 2vw, 1rem);
+}
+
+.admin-page-section-row h4,
+.admin-page-sections-editor h4 {
+  margin: 0.4rem 0 0.8rem;
+  color: var(--forest);
+}
+
+.admin-page-section-row [hidden] {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  .admin-page-section-row,
+  .admin-page-media-row,
+  .admin-about-highlight-row {
+    padding: 0.75rem;
+  }
+}

@@ -10,11 +10,16 @@ import { getSiteContent, saveSiteContent } from '../store/site-content.js'
 
 const router = Router()
 const maxImageSize = 2 * 1024 * 1024
+const maxPageVideoSize = 4 * 1024 * 1024
 const supportedImageTypes = new Map([
   ['image/jpeg', 'jpg'],
   ['image/png', 'png'],
   ['image/webp', 'webp'],
   ['image/gif', 'gif'],
+])
+const supportedVideoTypes = new Map([
+  ['video/mp4', 'mp4'],
+  ['video/webm', 'webm'],
 ])
 
 function equalSecret(left, right) {
@@ -61,6 +66,12 @@ function matchesImageSignature(buffer, mimeType) {
   return false
 }
 
+function matchesVideoSignature(buffer, mimeType) {
+  if (mimeType === 'video/mp4') return buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp'
+  if (mimeType === 'video/webm') return buffer.length >= 4 && buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+  return false
+}
+
 router.post('/login', (req, res) => {
   const { email, password } = req.body ?? {}
   const adminEmail = getAdminEmail()
@@ -88,11 +99,51 @@ router.get('/content', requireAdmin, async (_req, res) => {
 
 router.put('/content', requireAdmin, async (req, res) => {
   try {
+    const previousPageMedia = (await listManagedImages()).filter((image) => image.target.startsWith('page-media:'))
     const content = await saveSiteContent(req.body?.content ?? req.body)
+    const activeMediaIds = new Set(Object.values(content.pages).flatMap((page) => page.sections.flatMap((section) => section.items.map((item) => item.mediaId).filter(Boolean))))
+    for (const media of previousPageMedia) {
+      if (activeMediaIds.has(media.id)) continue
+      try {
+        await deleteManagedImage(media.target)
+      } catch (error) {
+        console.error('Unable to clean up an unused page media file:', error)
+      }
+    }
     res.json({ content })
   } catch (error) {
     console.error('Unable to save admin site content:', error)
     res.status(400).json({ error: error.message || 'Site content could not be saved.' })
+  }
+})
+
+router.post('/page-media', requireAdmin, express.raw({
+  type: [...supportedImageTypes.keys(), ...supportedVideoTypes.keys()],
+  limit: maxPageVideoSize,
+}), async (req, res) => {
+  const mimeType = req.get('content-type')?.split(';')[0].trim().toLowerCase()
+  const extension = supportedImageTypes.get(mimeType) || supportedVideoTypes.get(mimeType)
+  if (!extension) return res.status(415).json({ error: 'Upload a JPEG, PNG, WebP, GIF, MP4, or WebM file.' })
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Select a media file to upload.' })
+  const isImage = supportedImageTypes.has(mimeType)
+  if (isImage && req.body.length > maxImageSize) return res.status(413).json({ error: 'Images must be 2 MB or smaller.' })
+  if (!isImage && req.body.length > maxPageVideoSize) return res.status(413).json({ error: 'Videos must be 4 MB or smaller.' })
+  const validSignature = isImage ? matchesImageSignature(req.body, mimeType) : matchesVideoSignature(req.body, mimeType)
+  if (!validSignature) return res.status(400).json({ error: 'The uploaded file does not match its selected media type.' })
+
+  const id = crypto.randomUUID()
+  const target = `page-media:${id}`
+  try {
+    const media = await saveManagedImage({
+      target,
+      filename: `${id}.${extension}`,
+      mimeType,
+      data: req.body,
+    })
+    res.status(201).json({ media: { id: media.id, url: `/api/media/${media.id}`, mimeType } })
+  } catch (error) {
+    console.error('Unable to save admin page media:', error)
+    res.status(500).json({ error: 'Media file could not be saved.' })
   }
 })
 

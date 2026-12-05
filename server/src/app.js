@@ -31,9 +31,12 @@ app.use('/api/payments', paymentsRouter)
 app.use('/api/contact', contactRouter)
 app.use('/api/content', contentRouter)
 
-app.use((error, _req, res, next) => {
+app.use((error, req, res, next) => {
   if (error.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Images must be 2 MB or smaller.' })
+    const message = req.originalUrl.startsWith('/api/admin/page-media')
+      ? 'Media files are larger than the allowed limit.'
+      : 'Images must be 2 MB or smaller.'
+    return res.status(413).json({ error: message })
   }
   if (res.headersSent) return next(error)
   console.error(error)

@@ -76,6 +76,45 @@ const farmMedia = [
   { type: 'video', label: 'Harvest in motion', title: showcaseVideos[2].title, description: showcaseVideos[2].description, video: showcaseVideos[2].url, poster: showcaseVideos[2].poster },
   { type: 'video', label: 'Farm to market', title: showcaseVideos[3].title, description: showcaseVideos[3].description, video: showcaseVideos[3].url, poster: showcaseVideos[3].poster },
 ]
+const defaultPageSections = {
+  home: [{
+    id: 'home-media-gallery',
+    type: 'gallery',
+    eyebrow: 'A little closer to nature',
+    heading: 'Fresh from the hills',
+    description: 'Fruit, nuts and grains in photos, mixed with four short harvest clips that play as you browse.',
+    items: [
+      { id: 'home-media-apples', kind: 'photo', label: 'Fresh fruit', title: 'Crisp apples, picked fresh', src: productCategories[0].items[0].image, alt: 'Fresh red apples' },
+      { id: 'home-media-grapes', kind: 'video', label: 'Fruit in motion', title: showcaseVideos[0].title, description: showcaseVideos[0].description, src: showcaseVideos[0].url, poster: showcaseVideos[0].poster, alt: 'Grapes picked by hand' },
+      { id: 'home-media-almonds', kind: 'photo', label: 'Nuts & dry fruits', title: 'Wholesome Himalayan almonds', src: productCategories[1].items[0].image, alt: 'Almonds ready to enjoy' },
+      { id: 'home-media-harvest', kind: 'video', label: 'Harvest in motion', title: showcaseVideos[2].title, description: showcaseVideos[2].description, src: showcaseVideos[2].url, poster: showcaseVideos[2].poster, alt: 'Harvest in the fields' },
+      { id: 'home-media-grains', kind: 'photo', label: 'Grains', title: 'Goodness from the grain fields', src: grainsCategory.image, alt: 'Grain field ready for harvest' },
+      { id: 'home-media-rice', kind: 'video', label: 'Grains in motion', title: showcaseVideos[1].title, description: showcaseVideos[1].description, src: showcaseVideos[1].url, poster: showcaseVideos[1].poster, alt: 'Rice harvest being transported' },
+      { id: 'home-media-dried-fruit', kind: 'photo', label: 'Dried fruits', title: 'Naturally sweet dried fruits', src: productCategories[1].image, alt: 'A mix of naturally dried fruit' },
+      { id: 'home-media-farm-market', kind: 'video', label: 'From farm to market', title: showcaseVideos[3].title, description: showcaseVideos[3].description, src: showcaseVideos[3].url, poster: showcaseVideos[3].poster, alt: 'Fresh produce on its way to market' },
+    ],
+  }],
+  about: [],
+  story: [],
+  blog: [],
+  farm: [{
+    id: 'farm-media-gallery',
+    type: 'gallery',
+    eyebrow: 'From the fields',
+    heading: 'Harvest to market',
+    items: farmMedia.map((item, index) => ({
+      id: `farm-media-${index}`,
+      kind: item.type === 'video' ? 'video' : 'photo',
+      label: item.label,
+      title: item.title,
+      description: item.description,
+      src: item.video || item.image,
+      poster: item.poster || '',
+      alt: item.alt || item.title,
+    })),
+  }],
+  contact: [],
+}
 
 const state = {
   cartItems: JSON.parse(localStorage.getItem('pahaditokri_cart') || '[]').map((item) => ({
@@ -353,9 +392,29 @@ function header() {
   return `<header class="site-header"><div class="brand"><img src="${storefrontImage('storefront:site-logo', pahadiKiltuLogo)}" alt="${escapeHtml(state.siteContent?.brandName || 'PahadiKiltu')} logo"></div><button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="site-navigation"><span aria-hidden="true">☰</span></button><nav id="site-navigation" aria-label="Main navigation">${navigation.join(' ')} ${accountLinks}</nav></header>`
 }
 
+function renderCmsPageSections(pageKey, excludeIds = []) {
+  const sections = state.siteContent?.pages?.[pageKey]?.sections ?? defaultPageSections[pageKey] ?? []
+  return sections.filter((section) => !excludeIds.includes(section.id)).map((section) => {
+    const body = String(section.text || '').split(/\r?\n/).map((paragraph) => paragraph.trim()).filter(Boolean).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')
+    if (section.type === 'gallery') {
+      const items = section.items.filter((item) => item.src).map((item) => {
+        const videoType = item.mimeType || (item.src.toLowerCase().split('?')[0].endsWith('.webm') ? 'video/webm' : 'video/mp4')
+        const media = item.kind === 'video'
+          ? `<video controls playsinline preload="metadata" poster="${escapeHtml(item.poster || '')}" aria-label="${escapeHtml(item.alt || item.title)}"><source src="${escapeHtml(item.src)}" type="${escapeHtml(videoType)}"></video>`
+          : `<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.alt || item.title)}" loading="lazy">`
+        return `<article class="cms-page-media-card">${media}<div><p class="eyebrow">${escapeHtml(item.label)}</p><h3>${escapeHtml(item.title)}</h3>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}</div></article>`
+      }).join('')
+      return `<section class="section-block cms-page-gallery"><div class="section-heading"><div>${section.eyebrow ? `<p class="eyebrow">${escapeHtml(section.eyebrow)}</p>` : ''}<h2>${escapeHtml(section.heading)}</h2>${body}</div></div><div class="cms-page-gallery-grid">${items}</div></section>`
+    }
+    return `<section class="section-block cms-page-text">${section.eyebrow ? `<p class="eyebrow">${escapeHtml(section.eyebrow)}</p>` : ''}${section.heading ? `<h2>${escapeHtml(section.heading)}</h2>` : ''}${body}</section>`
+  }).join('')
+}
+
 function homePage() {
   const content = state.siteContent?.home || {}
   const hiddenSections = new Set(state.siteContent?.hiddenHomeSections || [])
+  const pageSections = state.siteContent?.pages?.home?.sections ?? defaultPageSections.home
+  const homeGallery = pageSections.find((section) => section.id === 'home-media-gallery')
   const customBlocks = (state.siteContent?.customBlocks || [])
     .filter((block) => block.enabled !== false)
     .map((block) => {
@@ -376,7 +435,7 @@ function homePage() {
     { title: 'Himachali rajma', image: pulsesImage, note: 'Ask us to confirm the source and seasonal availability.' },
     { title: 'Local walnuts', image: storefrontImage('storefront:home-walnuts', 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=800&q=80'), note: 'Ask us about sourcing and seasonal availability.' },
     { title: 'Traditional grains & pulses', image: grainsCategory.image, note: 'Contact us to check what is available this season.' },
-    { title: 'Seasonal local produce', image: farmMedia[0].image, note: 'Ask us what is in season and where each batch comes from.' },
+    { title: 'Seasonal local produce', image: homeGallery?.items.find((item) => item.kind === 'photo')?.src || farmMedia[0].image, note: 'Ask us what is in season and where each batch comes from.' },
   ]
   const himachalCards = himachalProduce.map((item) => `<article class="hill-produce-card"><img src="${item.image}" alt="${escapeHtml(item.title)}" loading="lazy"><div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.note)}</p><a href="${whatsappLink(`Hello PahadiKiltu, please share current availability and sourcing details for ${item.title}.`)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div></article>`).join('')
   const comboCards = [
@@ -384,19 +443,21 @@ function homePage() {
     { title: 'Stock up on grains', description: 'Browse grain staples and choose the quantities that suit your home.', image: grainsCategory.image, path: '/products/grains', action: 'Shop grains' },
   ]
   const photoStories = [
-    { title: 'Crisp apples, picked fresh', label: 'Fresh fruit', image: productCategories[0].items[0].image, alt: 'Fresh red apples' },
-    { title: showcaseVideos[0].title, label: 'Fruit in motion', description: showcaseVideos[0].description, video: showcaseVideos[0].url, image: showcaseVideos[0].poster, alt: 'Grapes picked by hand' },
-    { title: 'Wholesome Himalayan almonds', label: 'Nuts & dry fruits', image: productCategories[1].items[0].image, alt: 'Almonds ready to enjoy' },
-    { title: showcaseVideos[2].title, label: 'Harvest in motion', description: showcaseVideos[2].description, video: showcaseVideos[2].url, image: showcaseVideos[2].poster, alt: 'Harvest in the fields' },
-    { title: 'Goodness from the grain fields', label: 'Grains', image: grainsCategory.image, alt: 'Grain field ready for harvest' },
-    { title: showcaseVideos[1].title, label: 'Grains in motion', description: showcaseVideos[1].description, video: showcaseVideos[1].url, image: showcaseVideos[1].poster, alt: 'Rice harvest being transported' },
-    { title: 'Naturally sweet dried fruits', label: 'Dried fruits', image: productCategories[1].image, alt: 'A mix of naturally dried fruit' },
-    { title: showcaseVideos[3].title, label: 'From farm to market', description: showcaseVideos[3].description, video: showcaseVideos[3].url, image: showcaseVideos[3].poster, alt: 'Fresh produce on its way to market' },
+    ...(homeGallery?.items || []).filter((item) => item.src).map((item) => ({
+      title: item.title,
+      label: item.label,
+      description: item.description,
+      video: item.kind === 'video' ? item.src : '',
+      mimeType: item.mimeType || '',
+      image: item.kind === 'video' ? item.poster : item.src,
+      alt: item.alt || item.title,
+    })),
     ...state.photoStories.map((story) => ({ ...story, alt: story.title })),
   ]
   const photoStoryCards = photoStories.map((story, index) => {
+    const videoType = story.mimeType || (story.video.toLowerCase().split('?')[0].endsWith('.webm') ? 'video/webm' : 'video/mp4')
     const visual = story.video
-      ? `<video muted loop playsinline preload="none" poster="${escapeHtml(story.image)}" aria-label="${escapeHtml(story.alt)}" data-auto-play><source src="${escapeHtml(story.video)}" type="video/mp4"></video>`
+      ? `<video muted loop playsinline preload="none" poster="${escapeHtml(story.image)}" aria-label="${escapeHtml(story.alt)}" data-auto-play><source src="${escapeHtml(story.video)}" type="${escapeHtml(videoType)}"></video>`
       : `<img src="${escapeHtml(story.image)}" alt="${escapeHtml(story.alt)}" loading="lazy" decoding="async">`
     const caption = story.video
       ? `<span class="photo-story-caption"><small>${escapeHtml(story.label)}</small><strong>${escapeHtml(story.title)}</strong><span>${escapeHtml(story.description)}</span><button type="button" class="photo-video-toggle" data-video-toggle>Play clip</button></span><span class="photo-motion-badge"><span aria-hidden="true"></span> Moving picture</span>`
@@ -404,7 +465,7 @@ function homePage() {
     return `<article class="photo-story-card${index === 0 ? ' photo-story-featured' : ''}${story.video ? ' photo-story-video' : ''}" data-photo-story>${visual}${caption}</article>`
   }).join('')
   const heroSection = hiddenSections.has('hero') ? '' : `<section class="hero-section"><div class="hero-copy-block"><p class="eyebrow">${escapeHtml(content.eyebrow || 'From the hills to your home')}</p><h1>${escapeHtml(content.title || 'Freshness from the Hills, Delivered to Your Home.')}</h1><p class="hero-copy">${escapeHtml(content.description || '')}</p><p class="hero-assurance">${escapeHtml(content.assurance || '')}</p><div class="hero-actions">${link('/products', 'Shop Now', 'btn primary')}</div><p class="hero-origin">${escapeHtml(content.origin || '')}</p></div><div class="hero-visual"><img class="hero-fruit-image" src="${productCategories[0].items[0].image}" alt="Fresh red apples" fetchpriority="high"><img class="hero-grain-image" src="${grainsCategory.image}" alt="Golden grain harvest" loading="lazy"><span class="hero-photo-note">A little goodness from the hills</span></div></section>`
-  const storiesSection = hiddenSections.has('stories') ? '' : `<section class="section-block photo-stories-section home-media-section"><div class="section-heading"><div><p class="eyebrow">A little closer to nature</p><h2>Fresh from the hills</h2><p class="section-caption">Fruit, nuts and grains in photos, mixed with four short harvest clips that play as you browse.</p></div><span class="video-live-badge"><span aria-hidden="true"></span> Photos &amp; moving clips</span></div><div class="photo-stories-grid">${photoStoryCards}</div></section>`
+  const storiesSection = hiddenSections.has('stories') || !homeGallery ? '' : `<section class="section-block photo-stories-section home-media-section"><div class="section-heading"><div>${homeGallery.eyebrow ? `<p class="eyebrow">${escapeHtml(homeGallery.eyebrow)}</p>` : ''}<h2>${escapeHtml(homeGallery.heading)}</h2>${homeGallery.description ? `<p class="section-caption">${escapeHtml(homeGallery.description)}</p>` : ''}</div><span class="video-live-badge"><span aria-hidden="true"></span> Photos &amp; moving clips</span></div><div class="photo-stories-grid">${photoStoryCards}</div></section>`
   const categoriesSection = hiddenSections.has('categories') ? '' : `<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">Find your favourites</p><h2>Shop by Category</h2></div>${link('/products', 'View all products', 'text-link')}</div><div class="home-category-grid">${categoryCards.map((category) => category.path ? `<a class="home-category-card" href="${category.path}" data-route><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>` : `<a class="home-category-card category-coming-soon" href="${whatsappLink('Hello PahadiKiltu, please share your current pulses availability.')}" target="_blank" rel="noopener noreferrer"><img src="${category.image}" alt="${category.title}" loading="lazy"><span><strong>${category.title}</strong><small>${category.note}</small></span></a>`).join('')}</div></section>`
   const productsSection = hiddenSections.has('products') ? '' : `<section class="section-block catalogue-feature"><div class="section-heading"><div><p class="eyebrow">Picked from our current range</p><h2>Best Sellers</h2><p class="section-caption">Featured catalogue picks; not yet ranked by sales.</p></div>${link('/products', 'Shop all products', 'text-link')}</div><div class="home-product-grid">${bestPicks.map(productCard).join('')}</div></section>`
   const himachalSection = hiddenSections.has('himachal') ? '' : `<section class="section-block himachal-section"><div class="himachal-intro"><p class="eyebrow">Our home in the hills</p><h2>From the Hills of Himachal</h2><p>Our business is based in Karal, Kotkhai, Shimla. Product origins and seasonal availability can vary by batch—ask us and we’ll confirm before you order.</p></div><div class="hill-produce-grid">${himachalCards}</div></section>`
@@ -412,43 +473,47 @@ function homePage() {
   const whySection = hiddenSections.has('why') ? '' : `<section class="section-block why-section"><p class="eyebrow">The PahadiKiltu promise</p><h2>Why PahadiKiltu?</h2><div class="why-grid"><article><span aria-hidden="true">01</span><h3>Fresh quality</h3><p>Thoughtfully selected products from the current catalogue.</p></article><article><span aria-hidden="true">02</span><h3>Local roots</h3><p>We’re based in Kotkhai, Shimla, Himachal Pradesh.</p></article><article><span aria-hidden="true">03</span><h3>Simple ordering</h3><p>Choose your quantity, review the delivery charge, and order online.</p></article></div></section>`
   const reviewsSection = hiddenSections.has('reviews') ? '' : `<section class="section-block reviews-section"><p class="eyebrow">Your experience matters</p><h2>Customer Reviews</h2><p>Verified customer feedback will appear here as we collect it. We don’t publish unverified testimonials.</p></section>`
   const deliverySection = hiddenSections.has('delivery') ? '' : `<section class="section-block delivery-section"><div><p class="eyebrow">Before you order</p><h2>Delivery Information</h2><p>Delivery charge: ₹49 per order. Delivery areas and estimated timing are confirmed for your address—message us on WhatsApp before ordering if you’d like to check.</p></div><a class="btn primary" href="${whatsappLink('Hello PahadiKiltu, please confirm delivery availability and estimated timing for my area.')}" target="_blank" rel="noopener noreferrer">Check delivery on WhatsApp</a></section>`
-  return `<div class="home-layout">${heroSection}${storiesSection}${categoriesSection}${productsSection}${himachalSection}${combosSection}${whySection}${reviewsSection}${deliverySection}${customBlocks}</div>`
+  return `<div class="home-layout">${heroSection}${storiesSection}${categoriesSection}${productsSection}${himachalSection}${combosSection}${whySection}${reviewsSection}${deliverySection}${customBlocks}${renderCmsPageSections('home', ['home-media-gallery'])}</div>`
 }
 
 function farmStoriesPage() {
-  const cards = farmMedia.map((item) => {
-    const visual = item.type === 'video'
-      ? `<video muted loop playsinline preload="none" poster="${item.poster}" aria-label="${item.title}" data-auto-play><source src="${item.video}" type="video/mp4"></video>`
-      : `<img src="${item.image}" alt="${item.alt}" loading="lazy">`
-    const videoAction = item.type === 'video' ? '<button type="button" class="video-control-btn" data-video-toggle>Play Video</button>' : ''
-    return `<article class="farm-media-card" data-media-type="${item.type}"><div class="farm-media-visual">${visual}<span class="farm-media-badge">${item.type === 'video' ? 'Video' : 'Photo'}</span></div><div class="farm-media-content"><p class="farm-media-label">${item.label}</p><h2>${item.title}</h2><p>${item.description}</p>${videoAction}</div></article>`
+  const content = state.siteContent?.farm || {}
+  const pageSections = state.siteContent?.pages?.farm?.sections ?? defaultPageSections.farm
+  const gallery = pageSections.find((section) => section.id === 'farm-media-gallery')
+  const items = gallery?.items || []
+  const cards = items.map((item) => {
+    const isVideo = item.kind === 'video'
+    const videoType = item.mimeType || (item.src.toLowerCase().split('?')[0].endsWith('.webm') ? 'video/webm' : 'video/mp4')
+    const visual = isVideo
+      ? `<video muted loop playsinline preload="none" poster="${escapeHtml(item.poster || '')}" aria-label="${escapeHtml(item.alt || item.title)}" data-auto-play><source src="${escapeHtml(item.src)}" type="${escapeHtml(videoType)}"></video>`
+      : `<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.alt || item.title)}" loading="lazy">`
+    const videoAction = isVideo ? '<button type="button" class="video-control-btn" data-video-toggle>Play Video</button>' : ''
+    return `<article class="farm-media-card" data-media-type="${isVideo ? 'video' : 'photo'}"><div class="farm-media-visual">${visual}<span class="farm-media-badge">${isVideo ? 'Video' : 'Photo'}</span></div><div class="farm-media-content"><p class="farm-media-label">${escapeHtml(item.label)}</p><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.description)}</p>${videoAction}</div></article>`
   }).join('')
-  return `<div class="farm-layout"><section class="farm-hero"><div><p class="eyebrow">Field notes</p><h1>Farm Stories</h1><p>Follow the journey from growing season to market through photos and videos of harvests, grains, and fresh produce.</p><div class="hero-actions">${link('/products', 'Shop the Harvest', 'btn primary')}</div></div><img src="${farmMedia[0].image}" alt="Green fields in a mountain valley" fetchpriority="high"></section><section class="farm-gallery" aria-label="Farm photos and videos"><div class="farm-gallery-heading"><div><p class="eyebrow">From the fields</p><h2>Harvest to market</h2></div><p id="farm-result-count" aria-live="polite">${farmMedia.length} stories</p></div><div class="farm-filter-list" role="group" aria-label="Filter farm stories"><button type="button" class="farm-filter-btn" data-farm-filter="all" aria-pressed="true">All</button><button type="button" class="farm-filter-btn" data-farm-filter="photo" aria-pressed="false">Photos</button><button type="button" class="farm-filter-btn" data-farm-filter="video" aria-pressed="false">Videos</button></div><div class="farm-media-grid">${cards}</div></section></div>`
+  const heroImage = items.find((item) => item.kind === 'photo')?.src || defaultPageSections.farm[0].items[0].src
+  const galleryMarkup = gallery ? `<section class="farm-gallery" aria-label="Farm photos and videos"><div class="farm-gallery-heading"><div>${gallery.eyebrow ? `<p class="eyebrow">${escapeHtml(gallery.eyebrow)}</p>` : ''}<h2>${escapeHtml(gallery.heading)}</h2></div><p id="farm-result-count" aria-live="polite">${items.length} ${items.length === 1 ? 'story' : 'stories'}</p></div><div class="farm-filter-list" role="group" aria-label="Filter farm stories"><button type="button" class="farm-filter-btn" data-farm-filter="all" aria-pressed="true">All</button><button type="button" class="farm-filter-btn" data-farm-filter="photo" aria-pressed="false">Photos</button><button type="button" class="farm-filter-btn" data-farm-filter="video" aria-pressed="false">Videos</button></div><div class="farm-media-grid">${cards || '<p class="blog-empty">Farm stories will be added soon.</p>'}</div></section>` : ''
+  return `<div class="farm-layout"><section class="farm-hero"><div><p class="eyebrow">${escapeHtml(content.eyebrow || 'Field notes')}</p><h1>${escapeHtml(content.title || 'Farm Stories')}</h1><p>${escapeHtml(content.description || '')}</p><div class="hero-actions">${link('/products', content.shopLabel || 'Shop the Harvest', 'btn primary')}</div></div><img src="${escapeHtml(heroImage)}" alt="Green agricultural fields across a mountain valley" fetchpriority="high"></section>${galleryMarkup}${renderCmsPageSections('farm', ['farm-media-gallery'])}</div>`
 }
 
 function aboutPage() {
   const content = state.siteContent?.about
-  const highlights = [
-    ['Pure Mountain Produce', 'Naturally grown in clean Himalayan air with no unnecessary chemical exposure.', 'storefront:about-mountain-produce', 'https://images.unsplash.com/photo-1471193945509-9ad0617afabf?auto=format&fit=crop&w=1200&q=80'],
-    ['Traditional Sun-Dried Method', 'We preserve freshness and nutrition through time-tested drying practices.', 'storefront:about-sun-dried', 'https://images.unsplash.com/photo-1615485925763-86786288908d?auto=format&fit=crop&w=1200&q=80'],
-    ['Sustainably Sourced', 'Every harvest supports local growers and responsible farming ecosystems.', 'storefront:about-sustainable', 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1200&q=80'],
-  ]
+  const highlights = (content?.highlights || []).map((item) => `<article class="about-highlight-card"><img src="${storefrontImage(item.imageTarget, item.fallback)}" alt="${escapeHtml(item.title)}" loading="lazy"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p></article>`).join('')
   const paragraphs = (content?.paragraphs || []).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')
-  return `<div class="about-layout"><section class="about-hero"><div><p class="eyebrow">${escapeHtml(content?.eyebrow || 'From The Pahadi Himalayas')}</p><h1>${escapeHtml(content?.title || 'About PahadiKiltu')}</h1>${paragraphs}</div><img class="about-hero-image" src="${storefrontImage('storefront:about-mountains', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=80')}" alt="Himalayan mountain farms" loading="lazy"></section><section class="about-highlights">${highlights.map(([title, description, target, fallback]) => `<article class="about-highlight-card"><img src="${storefrontImage(target, fallback)}" alt="${title}" loading="lazy"><h3>${title}</h3><p>${description}</p></article>`).join('')}</section></div>`
+  return `<div class="about-layout"><section class="about-hero"><div><p class="eyebrow">${escapeHtml(content?.eyebrow || 'From The Pahadi Himalayas')}</p><h1>${escapeHtml(content?.title || 'About PahadiKiltu')}</h1>${paragraphs}</div><img class="about-hero-image" src="${storefrontImage('storefront:about-mountains', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=80')}" alt="Himalayan mountain farms" loading="lazy"></section><section class="about-highlights">${highlights}</section>${renderCmsPageSections('about')}</div>`
 }
 
 function storyPage() {
   const content = state.siteContent?.story || defaultStoryContent
   const paragraphs = (items) => items.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')
   const offerings = content.offerings.map((item) => `<article class="story-offering-card"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p></article>`).join('')
-  return `<div class="story-layout"><section class="story-hero"><div class="story-hero-copy"><p class="eyebrow">Our Story</p><h1>${escapeHtml(content.title)}</h1><h2>${escapeHtml(content.subtitle)}</h2>${paragraphs(content.introduction)}</div><img src="${storefrontImage('storefront:story-hero', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=85')}" alt="Himalayan mountains" fetchpriority="high"></section><section class="story-section story-two-column"><div><p class="eyebrow">Our name and heritage</p><h2>${escapeHtml(content.meaningTitle)}</h2>${paragraphs(content.meaning)}</div><img src="${storefrontImage('storefront:story-kiltu', 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85')}" alt="Mountain landscape and fields" loading="lazy"></section><section class="story-section story-offerings"><div class="story-section-heading"><p class="eyebrow">Inspired by the Himalayan lifestyle</p><h2>${escapeHtml(content.offeringsTitle)}</h2><p>${escapeHtml(content.offeringsIntroduction)}</p></div><div class="story-offering-layout"><img src="${storefrontImage('storefront:story-products', 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=85')}" alt="Fresh produce from the hills" loading="lazy"><div class="story-offering-grid">${offerings}</div></div></section><section class="story-section story-two-column story-vision"><img src="${storefrontImage('storefront:story-vision', 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1200&q=85')}" alt="Green mountain landscape" loading="lazy"><div><p class="eyebrow">Looking ahead</p><h2>${escapeHtml(content.visionTitle)}</h2>${paragraphs(content.vision)}</div></section><section class="story-section story-closing"><p class="eyebrow">The heart of PahadiKiltu</p><h2>${escapeHtml(content.moreTitle)}</h2>${paragraphs(content.more)}<h3>${escapeHtml(content.closing)}</h3><p><strong>${escapeHtml(content.tagline)}</strong></p></section></div>`
+  return `<div class="story-layout"><section class="story-hero"><div class="story-hero-copy"><p class="eyebrow">Our Story</p><h1>${escapeHtml(content.title)}</h1><h2>${escapeHtml(content.subtitle)}</h2>${paragraphs(content.introduction)}</div><img src="${storefrontImage('storefront:story-hero', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=85')}" alt="Himalayan mountains" fetchpriority="high"></section><section class="story-section story-two-column"><div><p class="eyebrow">Our name and heritage</p><h2>${escapeHtml(content.meaningTitle)}</h2>${paragraphs(content.meaning)}</div><img src="${storefrontImage('storefront:story-kiltu', 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85')}" alt="Mountain landscape and fields" loading="lazy"></section><section class="story-section story-offerings"><div class="story-section-heading"><p class="eyebrow">Inspired by the Himalayan lifestyle</p><h2>${escapeHtml(content.offeringsTitle)}</h2><p>${escapeHtml(content.offeringsIntroduction)}</p></div><div class="story-offering-layout"><img src="${storefrontImage('storefront:story-products', 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=85')}" alt="Fresh produce from the hills" loading="lazy"><div class="story-offering-grid">${offerings}</div></div></section><section class="story-section story-two-column story-vision"><img src="${storefrontImage('storefront:story-vision', 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1200&q=85')}" alt="Green mountain landscape" loading="lazy"><div><p class="eyebrow">Looking ahead</p><h2>${escapeHtml(content.visionTitle)}</h2>${paragraphs(content.vision)}</div></section><section class="story-section story-closing"><p class="eyebrow">The heart of PahadiKiltu</p><h2>${escapeHtml(content.moreTitle)}</h2>${paragraphs(content.more)}<h3>${escapeHtml(content.closing)}</h3><p><strong>${escapeHtml(content.tagline)}</strong></p></section>${renderCmsPageSections('story')}</div>`
 }
 
 function blogPage() {
   const content = state.siteContent?.blog || defaultBlogContent
   const introduction = content.introduction.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')
   const stories = content.stories.map((story, index) => `<article class="blog-story-card"><div class="blog-story-image"><img src="${escapeHtml(story.image || 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85')}" alt="${escapeHtml(story.imageAlt || story.title)}" loading="lazy"></div><div class="blog-story-copy"><p class="eyebrow">Story ${String(index + 1).padStart(2, '0')}</p><h3>${escapeHtml(story.title)}</h3><p>${escapeHtml(story.description)}</p></div></article>`).join('')
-  return `<div class="blog-layout"><header class="blog-hero"><p class="eyebrow">PahadiKiltu Journal</p><h1>${escapeHtml(content.title)}</h1><h2>${escapeHtml(content.subtitle)}</h2><p class="blog-welcome">${escapeHtml(content.welcome)}</p>${introduction}<p class="blog-callout"><strong>${escapeHtml(content.callout)}</strong></p></header><section class="blog-stories-section"><div class="blog-section-heading"><p class="eyebrow">From the farms, kitchens and mountain homes</p><h2>${escapeHtml(content.storiesTitle)}</h2></div>${stories ? `<div class="blog-story-grid">${stories}</div>` : '<p class="blog-empty">New Pahadi stories are on their way. Please check back soon.</p>'}</section><section class="blog-promise"><p class="eyebrow">Rooted in the mountains</p><h2>${escapeHtml(content.promiseTitle)}</h2><p>${escapeHtml(content.promise)}</p><p class="blog-closing"><strong>${escapeHtml(content.closing)}</strong></p></section></div>`
+  return `<div class="blog-layout"><header class="blog-hero"><p class="eyebrow">PahadiKiltu Journal</p><h1>${escapeHtml(content.title)}</h1><h2>${escapeHtml(content.subtitle)}</h2><p class="blog-welcome">${escapeHtml(content.welcome)}</p>${introduction}<p class="blog-callout"><strong>${escapeHtml(content.callout)}</strong></p></header><section class="blog-stories-section"><div class="blog-section-heading"><p class="eyebrow">From the farms, kitchens and mountain homes</p><h2>${escapeHtml(content.storiesTitle)}</h2></div>${stories ? `<div class="blog-story-grid">${stories}</div>` : '<p class="blog-empty">New Pahadi stories are on their way. Please check back soon.</p>'}</section><section class="blog-promise"><p class="eyebrow">Rooted in the mountains</p><h2>${escapeHtml(content.promiseTitle)}</h2><p>${escapeHtml(content.promise)}</p><p class="blog-closing"><strong>${escapeHtml(content.closing)}</strong></p></section>${renderCmsPageSections('blog')}</div>`
 }
 
 function productsPage() {
@@ -486,11 +551,32 @@ function contactPage() {
   const email = content.email || 'hello@pahadikiltu.com'
   const phone = content.phone || '7018777497'
   const address = content.address || 'Karal, Kotkhai, Shimla, Himachal Pradesh'
-  return `<section class="page-card section-block contact-page"><h1>${escapeHtml(content.title || 'Contact Us')}</h1><div class="contact-details"><p>Email: <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p><p>Phone: <a href="tel:+91${escapeHtml(phone)}">${escapeHtml(phone)}</a></p><p>WhatsApp: <a class="btn primary whatsapp-link" href="${whatsappLink('Hello PahadiKiltu, I would like to get in touch.')}" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></p><p>Address: ${escapeHtml(address)}</p></div><form class="contact-form" id="contact-form"><label for="name">Name</label><input id="name" name="name" required><label for="email">Email</label><input id="email" name="email" type="email" required><label for="message">Message</label><textarea id="message" name="message" rows="4" required></textarea><button type="submit">Send Message</button></form><p class="form-success" id="contact-success" hidden>Thank you for contacting PahadiKiltu. We will reach out soon.</p></section>`
+  return `<section class="page-card section-block contact-page"><h1>${escapeHtml(content.title || 'Contact Us')}</h1><div class="contact-details"><p>Email: <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p><p>Phone: <a href="tel:+91${escapeHtml(phone)}">${escapeHtml(phone)}</a></p><p>WhatsApp: <a class="btn primary whatsapp-link" href="${whatsappLink('Hello PahadiKiltu, I would like to get in touch.')}" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></p><p>Address: ${escapeHtml(address)}</p></div><form class="contact-form" id="contact-form"><label for="name">Name</label><input id="name" name="name" required><label for="email">Email</label><input id="email" name="email" type="email" required><label for="message">Message</label><textarea id="message" name="message" rows="4" required></textarea><button type="submit">Send Message</button></form><p class="form-success" id="contact-success" hidden>Thank you for contacting PahadiKiltu. We will reach out soon.</p></section>${renderCmsPageSections('contact')}`
 }
 
 function adminBlogStoryRow(story = {}) {
   return `<article class="admin-blog-story-row" data-blog-story-row><div class="admin-content-grid"><label>Story title<input name="blogStoryTitle" value="${escapeHtml(story.title || '')}" maxlength="160" placeholder="Story title"></label><label>Image description<input name="blogStoryImageAlt" value="${escapeHtml(story.imageAlt || '')}" maxlength="200" placeholder="Describe the photo"></label><label class="admin-content-full">Story summary<textarea name="blogStoryDescription" rows="3" maxlength="2000" placeholder="Write the story summary">${escapeHtml(story.description || '')}</textarea></label><label class="admin-content-full">Image URL<input name="blogStoryImage" value="${escapeHtml(story.image || '')}" maxlength="2000" placeholder="https://..."></label></div><div class="admin-blog-story-actions"><button type="button" class="btn secondary" data-blog-story-up aria-label="Move story up">Move up</button><button type="button" class="btn secondary" data-blog-story-down aria-label="Move story down">Move down</button><button type="button" class="remove-btn" data-blog-story-remove>Remove story</button></div></article>`
+}
+
+function adminPageMediaRow(item = {}) {
+  const kind = item.kind === 'video' ? 'video' : 'photo'
+  const uploadedUrl = item.mediaId ? `/api/media/${item.mediaId}` : ''
+  return `<article class="admin-page-media-row" data-page-media-row data-media-item-id="${escapeHtml(item.id || '')}" data-uploaded-url="${escapeHtml(uploadedUrl)}"><div class="admin-content-grid"><label>Media type<select name="pageMediaKind"><option value="photo" ${kind === 'photo' ? 'selected' : ''}>Photo</option><option value="video" ${kind === 'video' ? 'selected' : ''}>Video</option></select></label><label>Title<input name="pageMediaTitle" value="${escapeHtml(item.title || '')}" maxlength="160" placeholder="Media title"></label><label>Small label<input name="pageMediaLabel" value="${escapeHtml(item.label || '')}" maxlength="80" placeholder="Optional label"></label><label>Alt text<input name="pageMediaAlt" value="${escapeHtml(item.alt || '')}" maxlength="200" placeholder="Describe the media"></label><label class="admin-content-full">Description<textarea name="pageMediaDescription" rows="2" maxlength="1000" placeholder="Optional description">${escapeHtml(item.description || '')}</textarea></label><label class="admin-content-full">Media URL<input name="pageMediaUrl" value="${escapeHtml(item.src || '')}" maxlength="2000" placeholder="Upload a file or paste a URL"></label><label class="admin-content-full">Video poster image URL<input name="pageMediaPoster" value="${escapeHtml(item.poster || '')}" maxlength="2000" placeholder="Optional poster image URL"></label><input type="hidden" name="pageMediaId" value="${escapeHtml(item.mediaId || '')}"><input type="hidden" name="pageMediaMimeType" value="${escapeHtml(item.mimeType || '')}"><label class="admin-file-label admin-content-full">Upload or replace file (photo up to 2 MB; MP4/WebM video up to 4 MB)<input name="pageMediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" data-page-media-upload></label></div><div class="admin-blog-story-actions"><button type="button" class="btn secondary" data-page-media-up aria-label="Move media up">Move up</button><button type="button" class="btn secondary" data-page-media-down aria-label="Move media down">Move down</button><button type="button" class="remove-btn" data-page-media-remove>Remove media</button></div></article>`
+}
+
+function adminPageSectionRow(section = {}) {
+  const type = section.type === 'gallery' ? 'gallery' : 'text'
+  const items = (section.items || []).map((item) => adminPageMediaRow(item)).join('')
+  return `<article class="admin-page-section-row" data-page-section-row data-section-id="${escapeHtml(section.id || '')}"><div class="admin-content-grid"><label>Section type<select name="pageSectionType"><option value="text" ${type === 'text' ? 'selected' : ''}>Text section</option><option value="gallery" ${type === 'gallery' ? 'selected' : ''}>Photo and video gallery</option></select></label><label>Eyebrow<input name="pageSectionEyebrow" value="${escapeHtml(section.eyebrow || '')}" maxlength="100"></label><label class="admin-content-full">Section heading<input name="pageSectionHeading" value="${escapeHtml(section.heading || '')}" maxlength="160" required></label><label class="admin-content-full" data-page-section-text ${type === 'gallery' ? 'hidden' : ''}>Text (separate paragraphs with new lines)<textarea name="pageSectionText" rows="4" maxlength="3000">${escapeHtml(section.text || '')}</textarea></label></div><div data-page-section-gallery ${type !== 'gallery' ? 'hidden' : ''}><h4>Gallery items</h4><div data-page-media-list>${items}</div><button type="button" class="btn secondary" data-add-page-media>Add photo or video</button></div><div class="admin-blog-story-actions"><button type="button" class="btn secondary" data-page-section-up aria-label="Move section up">Move up</button><button type="button" class="btn secondary" data-page-section-down aria-label="Move section down">Move down</button><button type="button" class="remove-btn" data-page-section-remove>Remove section</button></div></article>`
+}
+
+function adminPageSectionsEditor(pageKey, content) {
+  const sections = content?.pages?.[pageKey]?.sections ?? defaultPageSections[pageKey] ?? []
+  return `<div class="admin-page-sections-editor"><h4>Page sections</h4><p>Add, edit, remove, and reorder text sections or media galleries for this page. Changes appear on the storefront after saving.</p><div data-page-section-list="${pageKey}">${sections.map((section) => adminPageSectionRow(section)).join('')}</div><button type="button" class="btn secondary" data-add-page-section="${pageKey}">Add page section</button></div>`
+}
+
+function adminAboutHighlightRow(item = {}) {
+  return `<article class="admin-about-highlight-row" data-about-highlight-row><div class="admin-content-grid"><label>Highlight title<input name="aboutHighlightTitle" value="${escapeHtml(item.title || '')}" maxlength="120"></label><label class="admin-content-full">Description<textarea name="aboutHighlightDescription" rows="2" maxlength="500">${escapeHtml(item.description || '')}</textarea></label><label class="admin-content-full">Default photo URL<input name="aboutHighlightFallback" value="${escapeHtml(item.fallback || '')}" maxlength="2000"></label><input type="hidden" name="aboutHighlightImageTarget" value="${escapeHtml(item.imageTarget || '')}"></div><div class="admin-blog-story-actions"><button type="button" class="btn secondary" data-about-highlight-up>Move up</button><button type="button" class="btn secondary" data-about-highlight-down>Move down</button><button type="button" class="remove-btn" data-about-highlight-remove>Remove highlight</button></div></article>`
 }
 
 function adminPage() {
@@ -514,15 +600,24 @@ function adminPage() {
   const storyContent = content?.story || defaultStoryContent
   const storyParagraphText = (field) => escapeHtml((storyContent[field] || []).join('\n'))
   const storyOfferingText = escapeHtml(storyContent.offerings.map((item) => `${item.title} | ${item.description}`).join('\n'))
-  const storyEditor = `<h3>Our Story page</h3><p>Edit the story text here. Replace the story photos in the Website photos tab.</p><div class="admin-content-grid"><label>Page title<input name="storyTitle" value="${escapeHtml(storyContent.title)}" maxlength="160"></label><label>Subtitle<input name="storySubtitle" value="${escapeHtml(storyContent.subtitle)}" maxlength="240"></label><label class="admin-content-full">Opening paragraphs (one per line)<textarea name="storyIntroduction" rows="4" maxlength="4000">${storyParagraphText('introduction')}</textarea></label><label>Meaning section heading<input name="storyMeaningTitle" value="${escapeHtml(storyContent.meaningTitle)}" maxlength="120"></label><label class="admin-content-full">Meaning section paragraphs (one per line)<textarea name="storyMeaning" rows="4" maxlength="4000">${storyParagraphText('meaning')}</textarea></label><label>Products section heading<input name="storyOfferingsTitle" value="${escapeHtml(storyContent.offeringsTitle)}" maxlength="120"></label><label class="admin-content-full">Products introduction<textarea name="storyOfferingsIntroduction" rows="2" maxlength="1000">${escapeHtml(storyContent.offeringsIntroduction)}</textarea></label><label class="admin-content-full">Product highlights (one per line: Name | Description)<textarea name="storyOfferings" rows="6" maxlength="6000">${storyOfferingText}</textarea></label><label>Vision section heading<input name="storyVisionTitle" value="${escapeHtml(storyContent.visionTitle)}" maxlength="120"></label><label class="admin-content-full">Vision paragraphs (one per line)<textarea name="storyVision" rows="4" maxlength="4000">${storyParagraphText('vision')}</textarea></label><label>Closing section heading<input name="storyMoreTitle" value="${escapeHtml(storyContent.moreTitle)}" maxlength="120"></label><label class="admin-content-full">Closing paragraphs (one per line)<textarea name="storyMore" rows="4" maxlength="4000">${storyParagraphText('more')}</textarea></label><label>Closing line<input name="storyClosing" value="${escapeHtml(storyContent.closing)}" maxlength="240"></label><label>Brand tagline<input name="storyTagline" value="${escapeHtml(storyContent.tagline)}" maxlength="240"></label></div>`
+  const storyEditor = `<details class="admin-page-editor"><summary>Our Story page</summary><p>Edit page copy and add extra sections. Replace story photos in the Website photos tab.</p><div class="admin-content-grid"><label>Page title<input name="storyTitle" value="${escapeHtml(storyContent.title)}" maxlength="160"></label><label>Subtitle<input name="storySubtitle" value="${escapeHtml(storyContent.subtitle)}" maxlength="240"></label><label class="admin-content-full">Opening paragraphs (one per line)<textarea name="storyIntroduction" rows="4" maxlength="4000">${storyParagraphText('introduction')}</textarea></label><label>Meaning section heading<input name="storyMeaningTitle" value="${escapeHtml(storyContent.meaningTitle)}" maxlength="120"></label><label class="admin-content-full">Meaning section paragraphs (one per line)<textarea name="storyMeaning" rows="4" maxlength="4000">${storyParagraphText('meaning')}</textarea></label><label>Products section heading<input name="storyOfferingsTitle" value="${escapeHtml(storyContent.offeringsTitle)}" maxlength="120"></label><label class="admin-content-full">Products introduction<textarea name="storyOfferingsIntroduction" rows="2" maxlength="1000">${escapeHtml(storyContent.offeringsIntroduction)}</textarea></label><label class="admin-content-full">Product highlights (one per line: Name | Description)<textarea name="storyOfferings" rows="6" maxlength="6000">${storyOfferingText}</textarea></label><label>Vision section heading<input name="storyVisionTitle" value="${escapeHtml(storyContent.visionTitle)}" maxlength="120"></label><label class="admin-content-full">Vision paragraphs (one per line)<textarea name="storyVision" rows="4" maxlength="4000">${storyParagraphText('vision')}</textarea></label><label>Closing section heading<input name="storyMoreTitle" value="${escapeHtml(storyContent.moreTitle)}" maxlength="120"></label><label class="admin-content-full">Closing paragraphs (one per line)<textarea name="storyMore" rows="4" maxlength="4000">${storyParagraphText('more')}</textarea></label><label>Closing line<input name="storyClosing" value="${escapeHtml(storyContent.closing)}" maxlength="240"></label><label>Brand tagline<input name="storyTagline" value="${escapeHtml(storyContent.tagline)}" maxlength="240"></label></div>${adminPageSectionsEditor('story', content)}</details>`
   const blogContent = content?.blog || defaultBlogContent
   const blogStoryRows = blogContent.stories.map((story) => adminBlogStoryRow(story)).join('')
-  const blogEditor = `<h3>Blog page</h3><p>Update the journal page and its stories. Add as many story cards as needed; use image URLs for their photos.</p><div class="admin-content-grid"><label>Page title<input name="blogTitle" value="${escapeHtml(blogContent.title)}" maxlength="160"></label><label>Subtitle<input name="blogSubtitle" value="${escapeHtml(blogContent.subtitle)}" maxlength="240"></label><label class="admin-content-full">Welcome line<input name="blogWelcome" value="${escapeHtml(blogContent.welcome)}" maxlength="500"></label><label class="admin-content-full">Introduction paragraphs (one per line)<textarea name="blogIntroduction" rows="4" maxlength="4000">${escapeHtml(blogContent.introduction.join('\n'))}</textarea></label><label>Highlighted line<input name="blogCallout" value="${escapeHtml(blogContent.callout)}" maxlength="240"></label><label>Stories section heading<input name="blogStoriesTitle" value="${escapeHtml(blogContent.storiesTitle)}" maxlength="120"></label></div><div id="admin-blog-stories">${blogStoryRows}</div><button type="button" class="btn secondary" id="admin-add-blog-story">Add story</button><h4>Our Promise</h4><div class="admin-content-grid"><label>Section heading<input name="blogPromiseTitle" value="${escapeHtml(blogContent.promiseTitle)}" maxlength="120"></label><label class="admin-content-full">Promise<textarea name="blogPromise" rows="4" maxlength="2000">${escapeHtml(blogContent.promise)}</textarea></label><label class="admin-content-full">Closing line<input name="blogClosing" value="${escapeHtml(blogContent.closing)}" maxlength="500"></label></div>`
+  const blogEditor = `<details class="admin-page-editor"><summary>Blog page</summary><p>Edit the journal copy and its stories. Each story can be updated, reordered, added, or removed.</p><div class="admin-content-grid"><label>Page title<input name="blogTitle" value="${escapeHtml(blogContent.title)}" maxlength="160"></label><label>Subtitle<input name="blogSubtitle" value="${escapeHtml(blogContent.subtitle)}" maxlength="240"></label><label class="admin-content-full">Welcome line<input name="blogWelcome" value="${escapeHtml(blogContent.welcome)}" maxlength="500"></label><label class="admin-content-full">Introduction paragraphs (one per line)<textarea name="blogIntroduction" rows="4" maxlength="4000">${escapeHtml(blogContent.introduction.join('\n'))}</textarea></label><label>Highlighted line<input name="blogCallout" value="${escapeHtml(blogContent.callout)}" maxlength="240"></label><label>Stories section heading<input name="blogStoriesTitle" value="${escapeHtml(blogContent.storiesTitle)}" maxlength="120"></label></div><div id="admin-blog-stories">${blogStoryRows}</div><button type="button" class="btn secondary" id="admin-add-blog-story">Add story</button><h4>Our Promise</h4><div class="admin-content-grid"><label>Section heading<input name="blogPromiseTitle" value="${escapeHtml(blogContent.promiseTitle)}" maxlength="120"></label><label class="admin-content-full">Promise<textarea name="blogPromise" rows="4" maxlength="2000">${escapeHtml(blogContent.promise)}</textarea></label><label class="admin-content-full">Closing line<input name="blogClosing" value="${escapeHtml(blogContent.closing)}" maxlength="500"></label></div>${adminPageSectionsEditor('blog', content)}</details>`
+  const farmContent = content?.farm || {}
+  const farmEditor = `<details class="admin-page-editor"><summary>Farm Stories page</summary><p>Change the page introduction and manage every photo or video in its gallery.</p><div class="admin-content-grid"><label>Eyebrow<input name="farmEyebrow" value="${escapeHtml(farmContent.eyebrow || 'Field notes')}" maxlength="100"></label><label>Page title<input name="farmTitle" value="${escapeHtml(farmContent.title || 'Farm Stories')}" maxlength="160"></label><label class="admin-content-full">Introduction<textarea name="farmDescription" rows="3" maxlength="1000">${escapeHtml(farmContent.description || '')}</textarea></label><label>Shop button label<input name="farmShopLabel" value="${escapeHtml(farmContent.shopLabel || '')}" maxlength="80"></label></div>${adminPageSectionsEditor('farm', content)}</details>`
+  const aboutHighlights = (content?.about?.highlights || []).map((item) => adminAboutHighlightRow(item)).join('')
+  const aboutHighlightsEditor = `<h4>About page highlights</h4><div id="admin-about-highlights">${aboutHighlights}</div><button type="button" class="btn secondary" id="admin-add-about-highlight">Add highlight</button>`
   const sectionOptions = ['hero','stories','categories','products','himachal','combos','why','reviews','delivery'].map((id) => `<label class="admin-section-toggle"><input type="checkbox" name="visibleSection" value="${id}" ${!content?.hiddenHomeSections?.includes(id) ? 'checked' : ''}><span>${id[0].toUpperCase()}${id.slice(1)} section</span></label>`).join('')
   const navigationRows = (content?.navigation || []).map((item, index) => `<div class="admin-navigation-row"><input name="navLabel${index}" value="${escapeHtml(item.label)}" maxlength="40"><input name="navPath${index}" value="${escapeHtml(item.path)}" maxlength="200"><button type="button" class="remove-btn" data-remove-nav="${index}">Remove</button></div>`).join('')
   const blockRows = (content?.customBlocks || []).map((block, index) => `<article class="admin-content-block"><label>Title<input name="blockTitle${index}" value="${escapeHtml(block.title)}" maxlength="160"></label><label>Text<textarea name="blockText${index}" rows="3" maxlength="1000">${escapeHtml(block.text)}</textarea></label><label>Image URL<input name="blockImage${index}" value="${escapeHtml(block.image)}" maxlength="2000"></label><label>Button label<input name="blockButton${index}" value="${escapeHtml(block.buttonLabel)}" maxlength="60"></label><label>Button link<input name="blockPath${index}" value="${escapeHtml(block.path)}" maxlength="500"></label><label class="admin-product-availability"><input name="blockEnabled${index}" type="checkbox" ${block.enabled !== false ? 'checked' : ''}><span>Visible</span></label><button type="button" class="remove-btn" data-remove-block="${index}">Remove block</button></article>`).join('')
   const contentPanel = `<section class="page-card section-block admin-panel" data-admin-panel="content" ${activeTab !== 'content' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Website content</h2><p>Edit brand text, navigation, homepage sections and custom blocks.</p></div></div><form class="contact-form admin-content-form" id="admin-content-form"><h3>Brand and navigation</h3><div class="admin-content-grid"><label>Brand name<input name="brandName" value="${escapeHtml(content?.brandName || 'PahadiKiltu')}" maxlength="60"></label><label>Footer text<input name="footerText" value="${escapeHtml(content?.footerText || 'Freshness Delivered Daily.')}" maxlength="120"></label><label>WhatsApp number<input name="whatsappNumber" value="${escapeHtml(content?.whatsappNumber || '917018777497')}" maxlength="20"></label><label>Default WhatsApp message<input name="whatsappDefaultMessage" value="${escapeHtml(content?.whatsappDefaultMessage || '')}" maxlength="300"></label></div><h3>Navigation links</h3><div id="admin-navigation-editor">${navigationRows}</div><button type="button" class="btn secondary" id="admin-add-navigation">Add navigation link</button><h3>Homepage hero</h3><div class="admin-content-grid"><label>Eyebrow<input name="homeEyebrow" value="${escapeHtml(content?.home?.eyebrow || '')}" maxlength="100"></label><label>Title<input name="homeTitle" value="${escapeHtml(content?.home?.title || '')}" maxlength="160"></label><label>Assurance<input name="homeAssurance" value="${escapeHtml(content?.home?.assurance || '')}" maxlength="180"></label><label>Origin<input name="homeOrigin" value="${escapeHtml(content?.home?.origin || '')}" maxlength="180"></label><label class="admin-content-full">Description<textarea name="homeDescription" rows="3" maxlength="500">${escapeHtml(content?.home?.description || '')}</textarea></label></div><h3>About page</h3><div class="admin-content-grid"><label>Eyebrow<input name="aboutEyebrow" value="${escapeHtml(content?.about?.eyebrow || '')}" maxlength="100"></label><label>Title<input name="aboutTitle" value="${escapeHtml(content?.about?.title || '')}" maxlength="160"></label><label class="admin-content-full">Paragraphs (one per line)<textarea name="aboutParagraphs" rows="5" maxlength="2000">${escapeHtml((content?.about?.paragraphs || []).join('\n'))}</textarea></label></div><h3>Contact page</h3><div class="admin-content-grid"><label>Title<input name="contactTitle" value="${escapeHtml(content?.contact?.title || '')}" maxlength="100"></label><label>Email<input name="contactEmail" type="email" value="${escapeHtml(content?.contact?.email || '')}" maxlength="160"></label><label>Phone<input name="contactPhone" value="${escapeHtml(content?.contact?.phone || '')}" maxlength="30"></label><label>Address<input name="contactAddress" value="${escapeHtml(content?.contact?.address || '')}" maxlength="240"></label></div><h3>Homepage sections</h3><div class="admin-section-grid">${sectionOptions}</div><h3>Custom homepage blocks</h3><div id="admin-custom-blocks">${blockRows}</div><button type="button" class="btn secondary" id="admin-add-block">Add custom block</button><button type="submit" class="btn primary">Save website content</button></form></section>`
-  const editableContentPanel = contentPanel.replace('<h3>Contact page</h3>', `${storyEditor}${blogEditor}<h3>Contact page</h3>`)
+  const editableContentPanel = contentPanel
+    .replace('<h3>Homepage hero</h3>', '<details class="admin-page-editor" open><summary>Home page</summary><h4>Homepage hero</h4>')
+    .replace('<h3>About page</h3>', `${adminPageSectionsEditor('home', content)}</details><details class="admin-page-editor"><summary>About page</summary><h4>About page content</h4>`)
+    .replace('<h3>Contact page</h3>', `${aboutHighlightsEditor}${adminPageSectionsEditor('about', content)}</details>${storyEditor}${blogEditor}${farmEditor}<details class="admin-page-editor"><summary>Contact page</summary><h4>Contact information</h4>`)
+    .replace('<h3>Homepage sections</h3>', `${adminPageSectionsEditor('contact', content)}</details><details class="admin-page-editor"><summary>Home page layout</summary><h4>Homepage section visibility</h4>`)
+    .replace('<button type="submit" class="btn primary">Save website content</button>', '</details><button type="submit" class="btn primary">Save website content</button>')
   return `<div class="admin-layout"><section class="page-card section-block admin-welcome"><p class="eyebrow">Your store dashboard</p><h1>What would you like to update?</h1><p>Choose a section below. Your changes save to the store and appear on the website after saving.</p><div class="admin-summary"><span><strong>${state.adminProducts.length}</strong> products</span><span><strong>${state.adminImages.filter((imageEntry) => imageEntry.customized).length}</strong> custom images</span><span><strong>${state.adminPhotoStories.length}</strong> extra homepage photos</span></div></section><nav class="admin-tabs" aria-label="Store management sections">${[['products', 'Products & prices'], ['images', 'Website photos'], ['photos', 'Homepage gallery'], ['content', 'Website content']].map(([tab, label]) => `<button type="button" class="admin-tab${activeTab === tab ? ' is-active' : ''}" data-admin-tab="${tab}" aria-selected="${activeTab === tab}">${label}</button>`).join('')}</nav><section class="page-card section-block admin-panel" data-admin-panel="products" ${activeTab !== 'products' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Products & prices</h2><p>Find a product, change its details or price, and save. Prices are per kilogram.</p></div><span class="admin-count">${state.adminProducts.length} products</span></div><form class="admin-create-product" id="admin-product-create-form"><h3>Add a product</h3><div class="admin-product-create-grid"><label>Product name<input name="name" maxlength="100" placeholder="For example, Himachali Rajma" required></label><label>Category<select name="categorySlug" required>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label><label>Price per kg (₹)<input name="priceInRupees" type="number" min="0.01" max="100000" step="0.01" placeholder="0.00" required></label><label class="admin-product-create-description">Short description<textarea name="info" rows="2" maxlength="500" placeholder="A short description customers will see." required></textarea></label></div><p>After adding, you can upload a product photo below its card.</p><button type="submit" class="btn primary">Add product</button></form><div class="admin-filters"><label>Find a product<input type="search" id="admin-product-search" placeholder="Search by name" autocomplete="off"></label><label>Category<select id="admin-product-category"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}">${escapeHtml(category.name)}</option>`).join('')}</select></label></div><div class="admin-product-grid">${productCards}</div><p class="admin-no-results" id="admin-product-empty" hidden>No products match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="images" ${activeTab !== 'images' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Website photos</h2><p>Select a new photo next to the place you want to update. You can restore the original anytime.</p></div><span class="admin-count">${storefrontImageCards ? state.adminImages.filter((imageEntry) => !imageEntry.target.startsWith('product:')).length : 0} image spots</span></div><div class="admin-filters"><label>Find a photo spot<input type="search" id="admin-image-search" placeholder="Search images" autocomplete="off"></label><label>Show<select id="admin-image-type"><option value="">All photo spots</option><option value="category">Category photos</option><option value="storefront">Other website photos</option></select></label></div><div class="admin-image-grid">${storefrontImageCards}</div><p class="admin-no-results" id="admin-image-empty" hidden>No photo spots match your search.</p></section><section class="page-card section-block admin-panel" data-admin-panel="photos" ${activeTab !== 'photos' ? 'hidden' : ''}><div class="admin-panel-heading"><div><h2>Homepage gallery</h2><p>Add or remove extra photos shown in the “Fresh from the hills” section.</p></div><span class="admin-count">${state.adminPhotoStories.length} extra photos</span></div><form class="contact-form admin-photo-story-form" id="admin-photo-story-form"><label for="admin-photo-title">Photo title</label><input id="admin-photo-title" name="title" maxlength="120" placeholder="Example: Fresh apples from the orchard" required><label for="admin-photo-label">Small label<input id="admin-photo-label" name="label" maxlength="60" placeholder="Example: Apple harvest" required></label><label for="admin-photo-description">Short description (optional)<textarea id="admin-photo-description" name="description" rows="2" maxlength="240" placeholder="Tell customers a little about this photo."></textarea></label><label for="admin-photo-file">Choose a photo (JPEG, PNG, WebP or GIF; up to 2 MB)<input id="admin-photo-file" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button type="submit" class="btn primary">Add photo to homepage</button></form><div class="admin-image-grid">${photoStoryCards || '  <p class="admin-empty-note">No extra homepage photos yet. Add one using the form above.</p>'}</div></section>${editableContentPanel}</div>`
 }
 
@@ -744,6 +839,95 @@ document.addEventListener('click', (event) => {
     if (row && next) row.parentElement.insertBefore(row, next.nextElementSibling)
     return
   }
+  const addPageSection = event.target.closest('[data-add-page-section]')
+  if (addPageSection) {
+    const list = document.querySelector(`[data-page-section-list="${addPageSection.dataset.addPageSection}"]`)
+    if (!list) return
+    if (list.querySelectorAll('[data-page-section-row]').length >= 30) {
+      showToast('A page can contain up to 30 editable sections.', 'error')
+      return
+    }
+    list.insertAdjacentHTML('beforeend', adminPageSectionRow({ id: crypto.randomUUID() }))
+    return
+  }
+  const pageSectionRemove = event.target.closest('[data-page-section-remove]')
+  if (pageSectionRemove) {
+    pageSectionRemove.closest('[data-page-section-row]')?.remove()
+    return
+  }
+  const pageSectionUp = event.target.closest('[data-page-section-up]')
+  if (pageSectionUp) {
+    const row = pageSectionUp.closest('[data-page-section-row]')
+    const previous = row?.previousElementSibling
+    if (row && previous) row.parentElement.insertBefore(row, previous)
+    return
+  }
+  const pageSectionDown = event.target.closest('[data-page-section-down]')
+  if (pageSectionDown) {
+    const row = pageSectionDown.closest('[data-page-section-row]')
+    const next = row?.nextElementSibling
+    if (row && next) row.parentElement.insertBefore(row, next.nextElementSibling)
+    return
+  }
+  const addPageMedia = event.target.closest('[data-add-page-media]')
+  if (addPageMedia) {
+    const list = addPageMedia.closest('[data-page-section-row]')?.querySelector('[data-page-media-list]')
+    if (!list) return
+    if (list.querySelectorAll('[data-page-media-row]').length >= 50) {
+      showToast('A gallery can contain up to 50 media items.', 'error')
+      return
+    }
+    list.insertAdjacentHTML('beforeend', adminPageMediaRow({ id: crypto.randomUUID() }))
+    return
+  }
+  const pageMediaRemove = event.target.closest('[data-page-media-remove]')
+  if (pageMediaRemove) {
+    pageMediaRemove.closest('[data-page-media-row]')?.remove()
+    return
+  }
+  const pageMediaUp = event.target.closest('[data-page-media-up]')
+  if (pageMediaUp) {
+    const row = pageMediaUp.closest('[data-page-media-row]')
+    const previous = row?.previousElementSibling
+    if (row && previous) row.parentElement.insertBefore(row, previous)
+    return
+  }
+  const pageMediaDown = event.target.closest('[data-page-media-down]')
+  if (pageMediaDown) {
+    const row = pageMediaDown.closest('[data-page-media-row]')
+    const next = row?.nextElementSibling
+    if (row && next) row.parentElement.insertBefore(row, next.nextElementSibling)
+    return
+  }
+  if (event.target.closest('#admin-add-about-highlight')) {
+    const list = document.querySelector('#admin-about-highlights')
+    if (!list) return
+    if (list.querySelectorAll('[data-about-highlight-row]').length >= 20) {
+      showToast('A page can contain up to 20 highlights.', 'error')
+      return
+    }
+    list.insertAdjacentHTML('beforeend', adminAboutHighlightRow())
+    return
+  }
+  const aboutHighlightRemove = event.target.closest('[data-about-highlight-remove]')
+  if (aboutHighlightRemove) {
+    aboutHighlightRemove.closest('[data-about-highlight-row]')?.remove()
+    return
+  }
+  const aboutHighlightUp = event.target.closest('[data-about-highlight-up]')
+  if (aboutHighlightUp) {
+    const row = aboutHighlightUp.closest('[data-about-highlight-row]')
+    const previous = row?.previousElementSibling
+    if (row && previous) row.parentElement.insertBefore(row, previous)
+    return
+  }
+  const aboutHighlightDown = event.target.closest('[data-about-highlight-down]')
+  if (aboutHighlightDown) {
+    const row = aboutHighlightDown.closest('[data-about-highlight-row]')
+    const next = row?.nextElementSibling
+    if (row && next) row.parentElement.insertBefore(row, next.nextElementSibling)
+    return
+  }
   const adminLogout = event.target.closest('[data-admin-logout]')
   if (adminLogout) {
     state.admin = null
@@ -873,9 +1057,25 @@ document.addEventListener('input', (event) => {
   if (event.target.matches('#product-search, #product-min-price, #product-max-price')) applyCatalogFilters()
   if (event.target.matches('#admin-product-search')) applyAdminProductFilters()
   if (event.target.matches('#admin-image-search')) applyAdminImageFilters()
+  if (event.target.matches('[name="pageMediaUrl"]')) {
+    const row = event.target.closest('[data-page-media-row]')
+    if (row && event.target.value.trim() !== row.dataset.uploadedUrl) {
+      row.querySelector('[name="pageMediaId"]').value = ''
+      row.querySelector('[name="pageMediaMimeType"]').value = ''
+    }
+  }
 })
 
 document.addEventListener('change', (event) => {
+  if (event.target.matches('[name="pageSectionType"]')) {
+    const row = event.target.closest('[data-page-section-row]')
+    const isGallery = event.target.value === 'gallery'
+    row.querySelector('[data-page-section-text]').hidden = isGallery
+    row.querySelector('[data-page-section-gallery]').hidden = !isGallery
+  }
+  if (event.target.matches('[data-page-media-upload]') && event.target.files?.[0]) {
+    void uploadPageMedia(event.target, event.target.files[0])
+  }
   if (event.target.matches('#product-category-filter')) applyCatalogFilters()
   if (event.target.matches('#admin-product-category')) applyAdminProductFilters()
   if (event.target.matches('#admin-image-type')) applyAdminImageFilters()
@@ -978,6 +1178,31 @@ document.addEventListener('submit', async (event) => {
         enabled: enabledInput?.checked !== false,
       }
     })
+    const pageSections = Object.fromEntries([...form.querySelectorAll('[data-page-section-list]')].map((list) => [
+      list.dataset.pageSectionList,
+      [...list.querySelectorAll('[data-page-section-row]')].map((row) => {
+        const type = row.querySelector('[name="pageSectionType"]').value
+        return {
+          id: row.dataset.sectionId,
+          type,
+          eyebrow: row.querySelector('[name="pageSectionEyebrow"]').value.trim(),
+          heading: row.querySelector('[name="pageSectionHeading"]').value.trim(),
+          text: row.querySelector('[name="pageSectionText"]').value.trim(),
+          items: type === 'gallery' ? [...row.querySelectorAll('[data-page-media-row]')].map((item) => ({
+            id: item.dataset.mediaItemId || crypto.randomUUID(),
+            kind: item.querySelector('[name="pageMediaKind"]').value,
+            label: item.querySelector('[name="pageMediaLabel"]').value.trim(),
+            title: item.querySelector('[name="pageMediaTitle"]').value.trim(),
+            description: item.querySelector('[name="pageMediaDescription"]').value.trim(),
+            src: item.querySelector('[name="pageMediaUrl"]').value.trim(),
+            poster: item.querySelector('[name="pageMediaPoster"]').value.trim(),
+            alt: item.querySelector('[name="pageMediaAlt"]').value.trim(),
+            mediaId: item.querySelector('[name="pageMediaId"]').value.trim(),
+            mimeType: item.querySelector('[name="pageMediaMimeType"]').value.trim(),
+          })).filter((item) => item.title || item.src) : [],
+        }
+      }),
+    ]))
     const content = {
       ...(state.adminContent || {}),
       brandName: formData.get('brandName'),
@@ -999,6 +1224,12 @@ document.addEventListener('submit', async (event) => {
         eyebrow: formData.get('aboutEyebrow'),
         title: formData.get('aboutTitle'),
         paragraphs: String(formData.get('aboutParagraphs') || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+        highlights: [...form.querySelectorAll('[data-about-highlight-row]')].map((row) => ({
+          title: row.querySelector('[name="aboutHighlightTitle"]').value.trim(),
+          description: row.querySelector('[name="aboutHighlightDescription"]').value.trim(),
+          fallback: row.querySelector('[name="aboutHighlightFallback"]').value.trim(),
+          imageTarget: row.querySelector('[name="aboutHighlightImageTarget"]').value.trim(),
+        })).filter((item) => item.title || item.description),
       },
       story: {
         ...(state.adminContent?.story || defaultStoryContent),
@@ -1035,6 +1266,14 @@ document.addEventListener('submit', async (event) => {
         promise: formData.get('blogPromise'),
         closing: formData.get('blogClosing'),
       },
+      farm: {
+        ...(state.adminContent?.farm || {}),
+        eyebrow: formData.get('farmEyebrow'),
+        title: formData.get('farmTitle'),
+        description: formData.get('farmDescription'),
+        shopLabel: formData.get('farmShopLabel'),
+      },
+      pages: pageSections,
       contact: {
         ...(state.adminContent?.contact || {}),
         title: formData.get('contactTitle'),
@@ -1349,6 +1588,47 @@ document.addEventListener('submit', async (event) => {
     }
   }
 })
+
+async function uploadPageMedia(input, file) {
+  const isImage = file.type.startsWith('image/')
+  const maximumSize = isImage ? 2 * 1024 * 1024 : 4 * 1024 * 1024
+  const row = input.closest('[data-page-media-row]')
+  if (!row) return
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'].includes(file.type)) {
+    showToast('Choose a JPEG, PNG, WebP, GIF, MP4, or WebM file.', 'error')
+    input.value = ''
+    return
+  }
+  if (file.size > maximumSize) {
+    showToast(isImage ? 'Images must be 2 MB or smaller.' : 'Videos must be 4 MB or smaller.', 'error')
+    input.value = ''
+    return
+  }
+  input.disabled = true
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/admin/page-media`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${state.admin.token}`,
+        'Content-Type': file.type,
+      },
+      body: file,
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || 'Media file could not be uploaded.')
+    row.querySelector('[name="pageMediaKind"]').value = isImage ? 'photo' : 'video'
+    row.querySelector('[name="pageMediaUrl"]').value = result.media.url
+    row.querySelector('[name="pageMediaId"]').value = result.media.id
+    row.querySelector('[name="pageMediaMimeType"]').value = result.media.mimeType
+    row.dataset.uploadedUrl = result.media.url
+    input.value = ''
+    showToast('Media uploaded. Save website content to publish it.')
+  } catch (error) {
+    showToast(error.message || 'Media file could not be uploaded.', 'error')
+  } finally {
+    input.disabled = false
+  }
+}
 
 async function removeManagedImage(target) {
   try {
