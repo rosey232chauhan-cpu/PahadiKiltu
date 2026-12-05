@@ -1314,15 +1314,6 @@ a.is-clicked {
   margin: 0 auto;
 }
 
-.auth-switch {
-  margin-bottom: 0;
-}
-
-.auth-switch a {
-  color: #0e7a4d;
-  font-weight: 600;
-}
-
 .site-footer {
   background-color: #edf8f1;
   border-top: 1px solid #d8f2e2;
@@ -2985,8 +2976,7 @@ a.is-clicked {
   border-radius: 999px;
 }
 
-.contact-details a,
-.auth-switch a {
+.contact-details a {
   color: var(--forest);
 }
 

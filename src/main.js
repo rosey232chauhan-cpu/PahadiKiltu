@@ -83,7 +83,6 @@ const state = {
     id: item.sku || item.id,
   })),
   orderHistory: JSON.parse(localStorage.getItem('pahaditokri_orders') || '[]'),
-  auth: JSON.parse(localStorage.getItem('pahaditokri_auth') || 'null'),
   admin: JSON.parse(localStorage.getItem('pahaditokri_admin') || 'null'),
   adminTab: 'products',
   storefrontImages: {},
@@ -99,6 +98,7 @@ const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const root = document.querySelector('#root')
 const whatsappNumber = '917018777497'
 let mediaObserver
+localStorage.removeItem('pahaditokri_auth')
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]))
 const parsePrice = (price) => Number(price.replace(/[^0-9.]/g, '')) || 0
 const itemWithCartData = (item, categoryName, quantity = 1) => ({ ...item, id: item.sku, categoryName, quantity, priceNumber: parsePrice(item.price) })
@@ -113,7 +113,6 @@ let allProducts = productCategories.flatMap((category) => category.items.map((it
 const saveState = () => {
   localStorage.setItem('pahaditokri_cart', JSON.stringify(state.cartItems))
   localStorage.setItem('pahaditokri_orders', JSON.stringify(state.orderHistory))
-  localStorage.setItem('pahaditokri_auth', JSON.stringify(state.auth))
   localStorage.setItem('pahaditokri_admin', JSON.stringify(state.admin))
 }
 const cartItemCount = () => state.cartItems.reduce((total, item) => total + item.quantity, 0)
@@ -273,9 +272,7 @@ function header() {
   const productNavigation = `<div class="nav-product-menu"><button type="button" class="nav-product-toggle" aria-expanded="false" aria-controls="product-subnavigation">Products <span aria-hidden="true">⌄</span></button><div class="nav-product-submenu" id="product-subnavigation" aria-label="Product categories">${link('/products', 'All products', 'nav-product-category')}${productCategories.map((category) => link(`/products/${category.slug}`, escapeHtml(category.name), 'nav-product-category')).join('')}</div></div>`
   const accountLinks = state.admin
     ? `${link('/admin', 'Store Admin')}<span class="account-name">Hi, Admin</span><button type="button" class="header-action" data-admin-logout>Logout</button>`
-    : state.auth
-      ? `<span class="account-name">Hi, ${escapeHtml(state.auth.user.name)}</span><button type="button" class="header-action" data-logout>Logout</button> ${link('/admin', 'Store Admin')}`
-      : `${link('/login', 'Login')} ${link('/register', 'Register')} ${link('/admin', 'Store Admin')}`
+    : link('/admin', 'Store Admin')
   const links = state.siteContent?.navigation?.length
     ? [...state.siteContent.navigation]
     : [
@@ -419,11 +416,6 @@ function contactPage() {
   return `<section class="page-card section-block contact-page"><h1>${escapeHtml(content.title || 'Contact Us')}</h1><div class="contact-details"><p>Email: <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p><p>Phone: <a href="tel:+91${escapeHtml(phone)}">${escapeHtml(phone)}</a></p><p>WhatsApp: <a class="btn primary whatsapp-link" href="${whatsappLink('Hello PahadiKiltu, I would like to get in touch.')}" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></p><p>Address: ${escapeHtml(address)}</p></div><form class="contact-form" id="contact-form"><label for="name">Name</label><input id="name" name="name" required><label for="email">Email</label><input id="email" name="email" type="email" required><label for="message">Message</label><textarea id="message" name="message" rows="4" required></textarea><button type="submit">Send Message</button></form><p class="form-success" id="contact-success" hidden>Thank you for contacting PahadiKiltu. We will reach out soon.</p></section>`
 }
 
-function authPage(mode) {
-  const isRegister = mode === 'register'
-  return `<section class="page-card section-block auth-page"><p class="eyebrow">PahadiKiltu Account</p><h1>${isRegister ? 'Create your account' : 'Welcome back'}</h1><p>${isRegister ? 'Register to keep your details ready for every order.' : 'Login to continue shopping with PahadiKiltu.'}</p><form class="contact-form" id="${isRegister ? 'register-form' : 'login-form'}">${isRegister ? '<label for="auth-name">Full Name</label><input id="auth-name" name="name" autocomplete="name" required>' : ''}<label for="auth-email">Email</label><input id="auth-email" name="email" type="email" autocomplete="email" required><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" minlength="8" autocomplete="${isRegister ? 'new-password' : 'current-password'}" required><button type="submit">${isRegister ? 'Register' : 'Login'}</button></form><p class="auth-switch">${isRegister ? `Already have an account? ${link('/login', 'Login')}` : `New to PahadiKiltu? ${link('/register', 'Create an account')}`}</p><p class="form-success" id="auth-success" hidden></p></section>`
-}
-
 function adminPage() {
   if (!state.admin) {
     return `<section class="page-card section-block auth-page"><p class="eyebrow">Store management</p><h1>Admin login</h1><p>Sign in with the store admin account to manage product details and images.</p><form class="contact-form" id="admin-login-form"><label for="admin-email">Admin email</label><input id="admin-email" name="email" type="email" value="rosey232chauhan@gmail.com" autocomplete="username" required><label for="admin-password">Password</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button></form></section>`
@@ -457,8 +449,6 @@ function pageContent(path) {
   if (path.startsWith('/products/')) return categoryPage(path.split('/')[2])
   if (path === '/cart') return cartPage()
   if (path === '/contact-us') return contactPage()
-  if (path === '/login') return authPage('login')
-  if (path === '/register') return authPage('register')
   if (path === '/admin') return adminPage()
   return homePage()
 }
@@ -649,14 +639,6 @@ document.addEventListener('click', (event) => {
     saveState()
     navigate('/')
     showToast('Admin logged out')
-    return
-  }
-  const logout = event.target.closest('[data-logout]')
-  if (logout) {
-    state.auth = null
-    saveState()
-    navigate('/')
-    showToast('Logged out')
     return
   }
   const route = event.target.closest('[data-route]')
@@ -1073,26 +1055,6 @@ document.addEventListener('submit', async (event) => {
     } finally {
       submitButton.disabled = false
     }
-    return
-  }
-  if (event.target.id === 'register-form' || event.target.id === 'login-form') {
-    event.preventDefault()
-    const isRegister = event.target.id === 'register-form'
-    const formData = Object.fromEntries(new FormData(event.target))
-    const response = await fetch(`${API_BASE_URL}/api/auth/${isRegister ? 'register' : 'login'}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(formData),
-    }).catch(() => null)
-    const result = response ? await response.json().catch(() => ({})) : {}
-    if (!response?.ok) {
-      showToast(result.error || 'Unable to connect to the account service.', 'error')
-      return
-    }
-    state.auth = result
-    saveState()
-    navigate('/')
-    showToast(isRegister ? 'Account created' : 'Welcome back')
     return
   }
   if (event.target.id === 'contact-form') {
