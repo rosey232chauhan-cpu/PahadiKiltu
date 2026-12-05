@@ -10,6 +10,7 @@ const catalogFile = path.join(dataDir, 'catalog.json')
 const useNetlifyBlobs = shouldUseNetlifyBlobs()
 const blobStoreName = 'pahaditokri-catalog'
 const blobKey = 'product-overrides'
+const catalogSchema = 2
 let catalogWriteQueue = Promise.resolve()
 
 function withCatalogWriteLock(action) {
@@ -24,11 +25,12 @@ async function readOverrides() {
     const store = getStore({ name: blobStoreName, consistency: 'strong' })
     saved = (await store.get(blobKey, { type: 'json' })) ?? {}
   } else {
-    if (!fs.existsSync(catalogFile)) return { schema: 1, overrides: {}, added: [], removed: [] }
+    if (!fs.existsSync(catalogFile)) return { schema: catalogSchema, overrides: {}, added: [], removed: [] }
     saved = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
   }
-  if (saved.schema === 1) return saved
-  return { schema: 1, overrides: saved, added: [], removed: [] }
+  const normalized = normalizeCatalogOverrides(saved)
+  if (normalized !== saved) await writeOverrides(normalized)
+  return normalized
 }
 
 async function writeOverrides(overrides) {
@@ -39,6 +41,19 @@ async function writeOverrides(overrides) {
   }
   fs.mkdirSync(dataDir, { recursive: true })
   fs.writeFileSync(catalogFile, JSON.stringify(overrides, null, 2), 'utf8')
+}
+
+export function normalizeCatalogOverrides(saved) {
+  if (saved.schema === catalogSchema) return saved
+  if (saved.schema === 1) {
+    return {
+      ...saved,
+      schema: catalogSchema,
+      removed: saved.removed.filter((sku) => sku !== 'dried-fruits-dried-apricot'),
+    }
+  }
+  if (Object.hasOwn(saved, 'schema')) throw new Error('Catalog data has an unsupported schema version.')
+  return { schema: catalogSchema, overrides: saved, added: [], removed: [] }
 }
 
 function applyOverrides(saved) {
