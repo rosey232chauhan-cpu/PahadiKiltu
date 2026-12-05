@@ -49,4 +49,24 @@ export const storefrontImageTargets = [
     label: 'About — sustainably sourced',
     image: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1200&q=80',
   },
+  {
+    target: 'storefront:story-hero',
+    label: 'Our Story — opening image',
+    image: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1400&q=85',
+  },
+  {
+    target: 'storefront:story-kiltu',
+    label: 'Our Story — the meaning of Kiltu',
+    image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85',
+  },
+  {
+    target: 'storefront:story-products',
+    label: 'Our Story — products from the hills',
+    image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=85',
+  },
+  {
+    target: 'storefront:story-vision',
+    label: 'Our Story — our vision',
+    image: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1200&q=85',
+  },
 ]

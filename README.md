@@ -39,6 +39,10 @@ Open `/admin` on the storefront and sign in with the configured admin email and 
 
 Admin credentials are provided only through server environment variables; there is no public admin registration endpoint. The only allowed admin email defaults to `rosey232chauhan@gmail.com`. On Netlify, set `ADMIN_EMAIL` to that address, choose a unique `ADMIN_PASSWORD` of at least 12 characters, and set a random `AUTH_TOKEN_SECRET` of at least 32 characters in **Site configuration > Environment variables**, then redeploy. Never share or commit the password or token secret. For local development, set these values in `server/.env`. Local image and catalog fallback data is stored under `DATA_DIR` (default: the system temporary directory); on Netlify, product catalog overrides are stored in Netlify Blobs.
 
+## Our Story page
+
+The storefront includes an **Our Story** page at `/our-story`. Store admins can edit its headings, paragraphs, and product highlights in **Admin > Website content > Our Story page**. Replace or restore its four photos in **Admin > Website photos**; uploads support JPEG, PNG, WebP, or GIF files up to 2 MB.
+
 ## Deploy to Netlify
 
 Connect this repository to Netlify. The included `netlify.toml` builds the Vite site to `dist`, deploys `netlify/functions/api.mjs` as the API, routes `/api/*` requests to that function, and sends other paths to the single-page app.
