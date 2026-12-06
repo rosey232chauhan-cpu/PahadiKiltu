@@ -202,22 +202,33 @@ router.put('/content', requireAdmin, async (req, res) => {
 
 router.get('/orders', requireAdmin, async (_req, res) => {
   try {
-    const orders = await listOrders()
+    const orders = await listOrders(500)
     res.json({
       orders: orders.map((order) => ({
         orderId: order.orderId,
         customerName: order.customerName,
         phone: order.phone,
+        email: order.email || '',
         address: order.address,
+        instructions: order.instructions || '',
+        pincode: order.pincode || '',
         items: order.items.map((item) => ({
           name: item.name,
           quantity: item.quantity,
           unit: item.unit,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
           ...(item.variantLabel ? { variantLabel: item.variantLabel } : {}),
         })),
+        subtotal: order.subtotal,
+        shippingCharge: order.shippingCharge,
+        gstAmount: order.gstAmount,
         total: order.total,
         paymentMethod: order.paymentMethod,
-        paymentStatus: order.status === 'paid' ? 'paid' : order.paymentMethod === 'cod' ? 'cash on delivery' : 'pending',
+        paymentStatus: order.status === 'paid' ? 'paid'
+          : order.paymentMethod === 'cod' ? 'cash on delivery'
+            : order.status === 'cancelled' ? 'cancelled' : 'pending',
+        deliveryServiceability: order.deliveryServiceability || 'unverified',
         fulfillmentStatus: order.fulfillmentStatus || 'processing',
         trackingReference: order.trackingReference || '',
         createdAt: order.createdAt,
@@ -231,7 +242,7 @@ router.get('/orders', requireAdmin, async (_req, res) => {
 
 router.patch('/orders/:orderId', requireAdmin, async (req, res) => {
   const { fulfillmentStatus, trackingReference = '' } = req.body ?? {}
-  const allowedStatuses = ['processing', 'packed', 'shipped', 'delivered']
+  const allowedStatuses = ['received', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered']
   if (!allowedStatuses.includes(fulfillmentStatus)) {
     return res.status(400).json({ error: 'Choose a valid fulfillment status.' })
   }
@@ -490,8 +501,8 @@ router.post('/products', requireAdmin, async (req, res) => {
     if (!Number.isFinite(price) || price <= 0 || price > 100000) {
       return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
     }
-    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
-      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
+    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 4)) {
+      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 250 g increments.' })
     }
   }
   let details
@@ -565,8 +576,8 @@ router.put('/products/:sku', requireAdmin, async (req, res) => {
     if (!Number.isFinite(price) || price <= 0 || price > 100000) {
       return res.status(400).json({ error: 'Price must be greater than ₹0 and no more than ₹100,000 per kg.' })
     }
-    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 2)) {
-      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 500 g increments.' })
+    if (!Number.isFinite(stock) || stock < 0 || stock > 100000 || !Number.isInteger(stock * 4)) {
+      return res.status(400).json({ error: 'Available quantity must be between 0 and 100,000 kg in 250 g increments.' })
     }
   }
   if (typeof isAvailable !== 'boolean') {

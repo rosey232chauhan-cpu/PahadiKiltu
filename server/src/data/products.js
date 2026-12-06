@@ -1,3 +1,5 @@
+import { getProductQuantityStep } from '../services/checkout.js'
+
 export const productCategories = [
   {
     slug: 'fresh-fruits',
@@ -264,6 +266,7 @@ export function calculateCartTotals(lineItems, categories = productCategories) {
     }
     const quantity = Number(line.quantity)
     const isPiece = product.unit === 'piece'
+    const quantityStep = getProductQuantityStep(product)
     const variant = isPiece
       ? product.variants?.find((entry) => entry.id === line.variantId)
       : null
@@ -273,10 +276,11 @@ export function calculateCartTotals(lineItems, categories = productCategories) {
     if (!Number.isFinite(quantity)
       || (isPiece
         ? !Number.isInteger(quantity) || quantity < 1 || quantity > 99
-        : quantity < 0.5 || quantity > 99 || !Number.isInteger(quantity * 2))) {
+        : quantity < quantityStep || quantity > 99
+          || Math.abs(Math.round(quantity / quantityStep) * quantityStep - quantity) > 1e-8)) {
       throw new Error(isPiece
         ? `Choose a valid item quantity for ${product.name}.`
-        : `Choose a valid quantity in 500 g increments for ${product.name}.`)
+        : `Choose a valid quantity in ${quantityStep === 0.25 ? '250 g' : quantityStep === 1 ? '1 kg' : '500 g'} increments for ${product.name}.`)
     }
     const availableQuantity = Number(isPiece ? variant.availableQuantity : product.availableQuantity) || 0
     if (quantity > availableQuantity) {

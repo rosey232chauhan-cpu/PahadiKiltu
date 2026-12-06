@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { adjustCatalogStock } from '../store/catalog.js'
 import { getOrderById, transitionOrder } from '../store/orders.js'
 import { verifyPaymentSignature } from '../services/razorpay.js'
+import { notifyOrderEmails } from '../services/order-emails.js'
 
 const router = Router()
 
@@ -40,6 +41,7 @@ router.post('/verify', async (req, res) => {
   if (!order) {
     return res.status(409).json({ error: 'This order is no longer awaiting payment.' })
   }
+  await notifyOrderEmails(order)
   res.json({ success: true, order })
 })
 

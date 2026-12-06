@@ -4,14 +4,20 @@ import { v4 as uuidv4 } from 'uuid'
 import { calculateCartTotals } from '../data/products.js'
 import { adjustCatalogStock, getProductCatalog } from '../store/catalog.js'
 import { createRazorpayOrder, getRazorpayKeyId, isOnlinePaymentsConfigured } from '../services/razorpay.js'
+import { getPincodeServiceability, validateCheckoutCustomer } from '../services/checkout.js'
+import { notifyOrderEmails } from '../services/order-emails.js'
 import { getOrderById, saveOrder } from '../store/orders.js'
 
 const router = Router()
 
 router.post('/', async (req, res) => {
   const { customer, items, paymentMethod = 'cod' } = req.body ?? {}
-  if (!customer?.name?.trim() || !customer?.phone?.trim() || !customer?.address?.trim()) {
-    return res.status(400).json({ error: 'Name, phone, and address are required.' })
+  const validatedCustomer = validateCheckoutCustomer(customer)
+  if (Object.keys(validatedCustomer.errors).length) {
+    return res.status(400).json({
+      error: 'Please correct the delivery details and try again.',
+      fieldErrors: validatedCustomer.errors,
+    })
   }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'At least one product is required.' })
@@ -20,6 +26,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Invalid payment method.' })
   }
 
+  const deliveryServiceability = getPincodeServiceability(validatedCustomer.customer.pincode)
   let totals
   try {
     totals = calculateCartTotals(items, await getProductCatalog())
@@ -29,12 +36,22 @@ router.post('/', async (req, res) => {
 
   const order = {
     orderId: `PT-${uuidv4().slice(0, 8).toUpperCase()}`,
-    customerName: String(customer.name).trim().slice(0, 120),
-    phone: String(customer.phone).trim().slice(0, 30),
-    address: String(customer.address).trim().slice(0, 500),
+    customerName: validatedCustomer.customer.name,
+    phone: validatedCustomer.customer.phone,
+    email: validatedCustomer.customer.email,
+    address: validatedCustomer.customer.address,
+    pincode: validatedCustomer.customer.pincode,
+    house: validatedCustomer.customer.house,
+    locality: validatedCustomer.customer.locality,
+    landmark: validatedCustomer.customer.landmark,
+    city: validatedCustomer.customer.city,
+    district: validatedCustomer.customer.district,
+    state: validatedCustomer.customer.state,
+    instructions: validatedCustomer.customer.instructions,
+    deliveryServiceability: deliveryServiceability.status,
     paymentMethod,
     status: paymentMethod === 'cod' ? 'confirmed' : 'payment_pending',
-    fulfillmentStatus: 'processing',
+    fulfillmentStatus: 'received',
     items: totals.items,
     subtotal: totals.subtotal,
     shippingCharge: totals.shippingCharge,
@@ -85,6 +102,7 @@ router.post('/', async (req, res) => {
     return res.status(500).json({ error: 'Order could not be saved.' })
   }
   if (paymentMethod === 'cod') {
+    await notifyOrderEmails(order)
     return res.status(201).json({ order })
   }
   res.status(201).json({
@@ -97,6 +115,14 @@ router.post('/', async (req, res) => {
       cancellationToken,
     },
   })
+})
+
+router.get('/serviceability', (req, res) => {
+  const result = getPincodeServiceability(String(req.query.pincode ?? ''))
+  if (result.status === 'invalid') {
+    return res.status(400).json({ error: result.message, status: result.status })
+  }
+  res.json(result)
 })
 
 router.get('/:orderId', async (req, res) => {

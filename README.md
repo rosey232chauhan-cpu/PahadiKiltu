@@ -19,13 +19,17 @@ HTML, CSS, and JavaScript storefront for Himalayan produce with a Node.js API. C
 
    Add [Razorpay test API keys](https://dashboard.razorpay.com/app/keys) to `server/.env` to enable UPI. Cash on Delivery works without Razorpay.
 
-4. **Start the API** (terminal 1)
+4. **Optional: enable order emails and delivery checks**
+
+   Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (a sender verified with Resend), and `ORDER_NOTIFICATION_EMAIL` in the server environment. When configured, confirmed COD orders and successfully paid UPI orders send one customer confirmation and one business notification. An email failure is logged and does not undo a saved order. `SERVICEABLE_PINCODES` accepts a comma- or whitespace-separated list of six-digit PIN codes; when unset, checkout tells customers delivery must be confirmed and still allows orders. PINs outside a configured list show a warning but do not block checkout.
+
+5. **Start the API** (terminal 1)
 
    ```bash
    npm run dev:server
    ```
 
-5. **Start the frontend** (terminal 2)
+6. **Start the frontend** (terminal 2)
 
    ```bash
    npm run dev
@@ -70,8 +74,10 @@ Set these in **Site configuration > Environment variables** before deploying:
 - `ADMIN_PASSWORD`: a unique password of at least 12 characters; required to enable `/admin`.
 - `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`: required to enable UPI checkout; Cash on Delivery works without them.
 - `RAZORPAY_WEBHOOK_SECRET` is not used by a webhook endpoint in this version; payment completion is verified through `/api/payments/verify`.
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `ORDER_NOTIFICATION_EMAIL`: configure Resend and the business notification recipient to enable customer and business order emails. `ORDER_NOTIFICATION_EMAIL` defaults to `ADMIN_EMAIL`.
+- `SERVICEABLE_PINCODES`: optional comma- or whitespace-separated list of supported six-digit PINs. Unlisted PINs show a warning but do not prevent checkout; if unset, delivery is reported as unverified.
 
-The API uses Netlify Blobs for accounts, orders, contact form messages, admin-managed images, and product overrides when deployed. Netlify provides the Blobs environment to deployed functions; local standalone development continues to use JSON files. `VITE_API_URL` should normally be unset so the frontend calls the same-origin `/api` routes. Do not set `CLIENT_ORIGIN` for the same-origin Netlify deployment.
+The API uses Netlify Blobs for accounts, orders, contact form messages, admin-managed images, and product overrides when deployed. Netlify provides the Blobs environment to deployed functions; local standalone development continues to use JSON files. `VITE_API_URL` should normally be unset so the frontend calls the same-origin `/api` routes. Do not set `CLIENT_ORIGIN` for the same-origin Netlify deployment. Configure the Resend and PIN-code environment variables in Netlify site settings for deployed checkout.
 
 Test UPI checkout with Razorpay test keys before configuring live keys. Customers can use Buy Now on a product card or choose COD/UPI from the cart checkout.
 
@@ -97,6 +103,7 @@ Test UPI checkout with Razorpay test keys before configuring live keys. Customer
 | DELETE | `/api/admin/photo-stories/:id` | Remove a custom photo story and its image (admin token required) |
 | GET | `/api/media/:imageId` | Serve an uploaded image or video; video supports byte-range playback |
 | POST | `/api/orders` | Create COD or online (Razorpay) order and reserve product stock |
+| GET | `/api/orders/serviceability?pincode=` | Check configured delivery coverage for a six-digit PIN code |
 | POST | `/api/payments/verify` | Verify Razorpay payment signature |
 | POST | `/api/payments/cancel` | Cancel a pending UPI checkout and release reserved stock |
 | GET | `/api/orders/:orderId?phone=` | Privacy-minimized order status; requires the checkout phone |

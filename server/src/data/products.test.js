@@ -3,7 +3,7 @@ import test from 'node:test'
 import { calculateCartTotals } from './products.js'
 
 const catalog = [{
-  slug: 'dry-fruits',
+  slug: 'dried-fruits',
   name: 'Dry Fruits',
   items: [{
     sku: 'dry-fruits-apricot',
@@ -11,6 +11,16 @@ const catalog = [{
     priceInRupees: 300,
     price: '₹300/kg',
     availableQuantity: 1.5,
+  }],
+}, {
+  slug: 'grains',
+  name: 'Grains',
+  items: [{
+    sku: 'grains-rice',
+    name: 'Rice',
+    priceInRupees: 120,
+    price: '₹120/kg',
+    availableQuantity: 5,
   }],
 }, {
   slug: 'pahadi-clothing',
@@ -28,23 +38,34 @@ const catalog = [{
   }],
 }]
 
-test('calculates pack prices for valid half-kilogram increments', () => {
+test('calculates pack prices for dry fruit weights including 250 g', () => {
+  const quarterKilo = calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 0.25 }], catalog)
   const halfKilo = calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 0.5 }], catalog)
   const oneKilo = calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 1 }], catalog)
 
+  assert.equal(quarterKilo.subtotal, 75)
   assert.equal(halfKilo.subtotal, 150)
   assert.equal(halfKilo.items[0].quantity, 0.5)
   assert.equal(oneKilo.subtotal, 300)
 })
 
-test('rejects fractional quantities other than 500 g increments and quantities above stock', () => {
+test('rejects weights outside 250 g increments and quantities above stock', () => {
   assert.throws(
-    () => calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 0.25 }], catalog),
-    /500 g increments/,
+    () => calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 0.125 }], catalog),
+    /250 g increments/,
   )
   assert.throws(
     () => calculateCartTotals([{ sku: 'dry-fruits-apricot', quantity: 2 }], catalog),
     (error) => error.code === 'OUT_OF_STOCK',
+  )
+})
+
+test('allows listed grain pack weights but rejects quantities below 1 kg', () => {
+  assert.equal(calculateCartTotals([{ sku: 'grains-rice', quantity: 2 }], catalog).subtotal, 240)
+  assert.equal(calculateCartTotals([{ sku: 'grains-rice', quantity: 5 }], catalog).subtotal, 600)
+  assert.throws(
+    () => calculateCartTotals([{ sku: 'grains-rice', quantity: 0.5 }], catalog),
+    /1 kg increments/,
   )
 })
 
