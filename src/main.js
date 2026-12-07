@@ -3,6 +3,7 @@ import './App.css'
 import pahadiKiltuLogo from './assets/pahadikiltu-logo.png'
 import { getAvailabilityBadge } from './product-stock.js'
 import { downloadOrdersCsv, summarizeOrderSales } from './order-report.js'
+import { findKinnauriRajmaProduct } from './catalog-products.js'
 
 const productCategories = [
   {
@@ -551,7 +552,8 @@ function homePage() {
     { title: 'Accessories', image: productCategories.find((category) => category.slug === 'traditional-accessories').image, path: '/products/traditional-accessories', note: 'Local craft and culture' },
   ]
   const driedApricot = allProducts.find((product) => product.sku === 'dried-fruits-dried-apricot')
-  const rajmaCard = rajmaEnquiryCard()
+  const rajmaProduct = findKinnauriRajmaProduct(allProducts)
+  const rajmaCard = rajmaProduct ? productCard(rajmaProduct) : rajmaEnquiryCard()
   const featuredProducts = `${rajmaCard}${driedApricot ? productCard(driedApricot) : ''}`
   const comboCards = [
     { title: 'Build a fruit basket', description: 'Choose your favourite seasonal fruit and quantities from the catalogue.', image: productCategories[0].image, path: '/products/fresh-fruits', action: 'Choose fruits' },
@@ -645,16 +647,21 @@ function productsPage() {
     { label: 'Pahadi Clothing', path: '/products/pahadi-clothing' },
     { label: 'Traditional Accessories', path: '/products/traditional-accessories' },
   ]
-  const cards = [...allProducts.map(productCard), rajmaEnquiryCard()].join('')
-  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search products, filter by price and availability, and choose 500 g or 1 kg packs. Stock updates as orders are placed.</p></section><div class="catalog-mobile-toolbar"><button type="button" class="catalog-menu-toggle" aria-label="Open product filters" aria-expanded="false" aria-controls="catalog-menu"><span aria-hidden="true">☰</span> Search &amp; filters</button></div><section class="catalogue-controls" id="catalog-menu" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" value="${escapeHtml(initialQuery)}" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}" ${selectedCategory === category.slug ? 'selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}<option value="grains-pulses" ${selectedCategory === 'grains-pulses' ? 'selected' : ''}>Grains &amp; Pulses</option></select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label><label class="catalog-availability-filter"><input type="checkbox" id="product-in-stock"> In stock only</label><label>Sort by<select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label></section><div class="catalog-listing-layout"><aside class="catalog-category-sidebar" aria-label="Product categories"><h2>Shop categories</h2>${browseCategories.map((category) => link(category.path, category.label, `catalog-category-link${category.path === window.location.pathname + window.location.search ? ' is-active' : ''}`)).join('')}</aside><div class="catalog-main-results"><p class="catalog-results" id="catalog-results" aria-live="polite">${allProducts.length + 1} items</p><section class="catalog-product-grid" id="catalog-product-grid">${cards}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div></div></div>`
+  const rajmaExists = Boolean(findKinnauriRajmaProduct(allProducts))
+  const cards = [...allProducts.map(productCard), ...(rajmaExists ? [] : [rajmaEnquiryCard()])].join('')
+  const itemCount = allProducts.length + (rajmaExists ? 0 : 1)
+  return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">From our current catalogue</p><h1>Shop Products</h1><p>Search products, filter by price and availability, and choose 500 g or 1 kg packs. Stock updates as orders are placed.</p></section><div class="catalog-mobile-toolbar"><button type="button" class="catalog-menu-toggle" aria-label="Open product filters" aria-expanded="false" aria-controls="catalog-menu"><span aria-hidden="true">☰</span> Search &amp; filters</button></div><section class="catalogue-controls" id="catalog-menu" aria-label="Search and filter products"><label>Search products<input type="search" id="product-search" value="${escapeHtml(initialQuery)}" placeholder="Try apples or grains" autocomplete="off"></label><label>Category<select id="product-category-filter"><option value="">All categories</option>${productCategories.map((category) => `<option value="${category.slug}" ${selectedCategory === category.slug ? 'selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}<option value="grains-pulses" ${selectedCategory === 'grains-pulses' ? 'selected' : ''}>Grains &amp; Pulses</option></select></label><label>Minimum price<input type="number" id="product-min-price" min="0" inputmode="numeric" placeholder="₹0"></label><label>Maximum price<input type="number" id="product-max-price" min="0" inputmode="numeric" placeholder="No limit"></label><label class="catalog-availability-filter"><input type="checkbox" id="product-in-stock"> In stock only</label><label>Sort by<select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label></section><div class="catalog-listing-layout"><aside class="catalog-category-sidebar" aria-label="Shop categories"><h2>Shop categories</h2>${browseCategories.map((category) => link(category.path, category.label, `catalog-category-link${category.path === window.location.pathname + window.location.search ? ' is-active' : ''}`)).join('')}</aside><div class="catalog-main-results"><p class="catalog-results" id="catalog-results" aria-live="polite">${itemCount} items</p><section class="catalog-product-grid" id="catalog-product-grid">${cards}</section><p class="catalog-empty" id="catalog-empty" hidden>No products match those filters. Try changing your search.</p></div></div></div>`
 }
 
 function categoryPage(slug) {
   const category = productCategories.find((entry) => entry.slug === slug)
   if (!category) return `<section class="page-card section-block"><h1>Category Not Found</h1><p>Please go back to our products page and choose a valid category.</p>${link('/products', 'Back to Products', 'btn primary')}</section>`
   const items = category.items.map((item) => ({ ...item, categorySlug: category.slug, categoryName: category.name }))
+  const rajmaEnquiry = slug === 'traditional-pulses' && !findKinnauriRajmaProduct(allProducts)
+    ? rajmaEnquiryCard()
+    : ''
   const products = items.length || slug === 'traditional-pulses'
-    ? `<section class="catalog-product-grid">${items.map(productCard).join('')}${slug === 'traditional-pulses' ? rajmaEnquiryCard() : ''}</section>`
+    ? `<section class="catalog-product-grid">${items.map(productCard).join('')}${rajmaEnquiry}</section>`
     : '<p class="catalog-empty">No products in this category yet. Please check back soon.</p>'
   return `<div class="products-layout"><section class="page-card section-block products-hero"><p class="eyebrow">Category Details</p><h1>${category.name}</h1><p>${category.description}</p>${link('/products', 'Browse all products', 'text-link')}</section>${products}</div>`
 }
@@ -2299,6 +2306,10 @@ document.addEventListener('submit', async (event) => {
         })
         const result = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(result.error || 'The payment reservation could not be released.')
+        if (result.paymentAlreadyCaptured) {
+          await completeCheckoutOrder(result.order, `UPI payment received. Order ${result.order.orderId} is confirmed.`)
+          return
+        }
         try {
           await loadCatalogImages()
         } catch (error) {
